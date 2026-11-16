@@ -8,7 +8,7 @@ description: "「レビューして」「プルリクエストを見て」「マ
 ## 最初に呼ぶスキル（英語のスキル。Skill ツールで呼ぶ）
 1. 最初に Skill ツールで `code-review-and-quality` を呼ぶ。5つの観点で見る進め方と、重さの付け方に従う
 2. 次に Skill ツールで `security-and-hardening` を呼ぶ。認可の漏れ、秘密の値、入力の確かめを見る
-3. ブランチ、コミット、コンフリクトについて見るとき・直すときは、Skill ツールで `git-workflow-and-versioning` を呼ぶ
+3. 続けて、毎回 Skill ツールで `git-workflow-and-versioning` を呼ぶ（必要かどうかを考えずに、必ず呼ぶ）。コミットの分け方、ブランチ、main との差、コンフリクトを見る
 
 英語のスキルの手順に従いながら、返事と作るものは日本語にする。英語のスキルとこのファイルの決まりが食い違うときは、このファイルを優先する。
 
@@ -51,7 +51,7 @@ description: "「レビューして」「プルリクエストを見て」「マ
 3. **認可**：参加者でない会議・シリーズ・タスクに 404 を返すか（require_series_member を通っているか）。ほかの人のデータが一覧に混ざらないか
 4. **秘密の値**：.env の値、API キー、パスワードが、コード、コミット、ログに入っていないか。ログに文字起こしの本文や個人情報を出していないか。VITE_ で始まる名前に秘密を入れていないか
 5. **読みやすさ**：endpoints → services → repositories の3層か。名前が CLAUDE.md の「決まった名前」と同じか。同じ処理が重なっていないか
-6. **約束**：API を変えたのに openapi.json と generated.ts を作り直していない、マイグレーションの head が2つある（`uv run alembic heads` が2行。直し方は `uv run alembic merge heads -m "merge heads"`）、ほかの人の持ち物のファイル（router.py、tests/conftest.py など。docs/team.md）を変えている、などがないか
+6. **約束**：API を変えたのに openapi.json と generated.ts を作り直していない（CI の「最新か」の確かめが赤）、マイグレーションの head が2つある（`uv run alembic heads` が2行。直し方は `uv run alembic merge heads -m "merge heads"`）、ほかの人の持ち物のファイル（router.py、tests/conftest.py など。docs/team.md）を変えている、などがないか
 7. **保存**：書き込むサービスの最後に `await self.db.commit()` があるか（無いと、テストは通っても本物のアプリでは保存されない）。`async with db.begin():` を使っていないか
 
 ## 場面ごとの使い方

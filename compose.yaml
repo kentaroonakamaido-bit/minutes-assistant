@@ -23,7 +23,10 @@ services:
     build: ./backend
     env_file: ./backend/.env
     environment:
-      DB_HOST: db # コンテナの中では、DB の住所は localhost ではなく db
+      # コンテナの中では、DB の住所は localhost ではなく db:5432。backend/.env で DB_PORT を変えていても、
+      # ここで上書きする（.env の値は、手元で uvicorn や pytest を動かすときのもの）
+      DB_HOST: db
+      DB_PORT: "5432"
     # 起動のたびに、まだ流していないマイグレーションを流してから API を動かす（手元の compose だけ。
     # 本番は scripts/deploy.sh が、一度きりのタスクで流す）
     command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]

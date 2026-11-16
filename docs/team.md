@@ -25,7 +25,7 @@
 
 | 機能 | backend（backend/app/ の下） | frontend（frontend/src/ の下） |
 |---|---|---|
-| A | api/v1/endpoints/auth.py、api/v1/schemas/auth.py、api/deps.py の get_current_user（仮の形を置き換える）、services/access.py の require_series_member（参加者かの確かめを足す）、core/security.py の JWT の関数 | pages/LoginPage.tsx、context/AuthContext.tsx（新しく作る） |
+| A | api/v1/endpoints/auth.py、api/v1/schemas/auth.py、api/deps.py の get_current_user（仮の形を置き換える）、services/access.py の require_series_member（参加者かの確かめを足す）、core/security.py の JWT の関数 | pages/LoginPage.tsx、context/AuthContext.tsx（新しく作る）、ログインしていないとき（401）の動き：components/AppLayout.tsx の 401 の表示と、shared/api/mutator.ts の 401 → /auth/refresh |
 | B | api/v1/endpoints/users.py（GET /users を足す）、api/v1/schemas/user.py（GET /users の形を足す）、api/v1/endpoints/series.py、api/v1/endpoints/meetings.py、api/v1/schemas/series.py、api/v1/schemas/meeting.py | pages/ImportPage.tsx |
 | C | api/v1/endpoints/meeting_review.py、api/v1/schemas/review.py、llm/client.py の extract_items、llm/schemas.py、services/dates.py（resolve_due）、backend/prompts/extract.md | pages/ReviewPage.tsx |
 | D | api/v1/endpoints/tasks.py、api/v1/schemas/task.py | pages/TasksPage.tsx |
@@ -33,8 +33,10 @@
 - endpoints と schemas のファイルは、最初から全部あります。`api/v1/router.py` には全部つないであるので、だれも router.py を直しません。自分の API は、自分の endpoints のファイルの router に足します。
 - A は users.py を直しません（/users/me はそのまま。ログインした人は get_current_user で決まります）。
 - 自分の機能の services、repositories、テストは、新しいファイルとして作ります（例 `app/services/task_service.py`、`app/repositories/task_repository.py`、`tests/integration/test_tasks.py`）。
+- スターターの仮のテスト（「スターターの仮のテスト」と書いてあるもの）は、その機能の持ち主が、自分の機能を作るときに自分のテストへ置き換えてかまいません：`frontend/tests/routes.test.tsx` の「機能 A〜D」の印の確かめ、`backend/tests/integration/test_users.py` の `test_temporary_login_is_user_1` と `test_me_without_initial_data_is_401`（A）。
+- `backend/scripts/seed_demo.py`（デモのデータ）は、Section 5.4 で表と一緒に作ります。表を変えるプルリクエストでは、同じプルリクエストで seed_demo.py も直します。
 - docs/api.md は、Section 6.3 で代表がまとめて書きます。そのあとは、自分の機能の見出しの中だけを直します。
-- 共通のファイル（だれも直さない。直す必要が出たら、先にチームで話して、小さなプルリクエストで先にマージする）：`api/v1/router.py`、`api/v1/schemas/error.py`、`main.py`、`core/config.py`、`core/db.py`、`core/errors.py`、`models/`（Section 5.4 で全員で決める）、`tests/conftest.py`、`frontend/src/routes.tsx`、`frontend/src/components/AppLayout.tsx`、`frontend/src/shared/`、`pyproject.toml`、`package.json`。
+- 共通のファイル（だれも直さない。直す必要が出たら、先にチームで話して、小さなプルリクエストで先にマージする）：`api/v1/router.py`、`api/v1/schemas/error.py`、`main.py`、`core/config.py`、`core/db.py`、`core/errors.py`、`models/`（Section 5.4 で全員で決める）、`tests/conftest.py`、`frontend/src/routes.tsx`、`frontend/src/components/AppLayout.tsx`（401 の動きは A）、`frontend/src/shared/`（mutator.ts の 401 の処理は A）、`pyproject.toml`、`package.json`。
 
 ## 進め方
 1. **全員で決める（Chapter 1〜6）**：要件（docs/backlog.md）と担当 → 共通の画面（docs/mock/）→ テーブル（docs/db.md、マイグレーション）→ API の約束（docs/api.md、backend/openapi.json）。全部のテーブルと API の形を先に決めて、プルリクエストで合意してマージします。機能をまたぐ約束だからです。
@@ -46,8 +48,9 @@
   - 例：`feature/auth-login`（A）、`feature/meetings-import`（B）、`feature/review-confirm`（C）、`feature/tasks-carryover`（D）
   - 資料：`feature/docs-backlog`、`feature/docs-mock`、`feature/docs-architecture`。最初のプルリクエストは `feature/docs-team-<名字のローマ字>`（例 `feature/docs-team-aoki`）
 - プルリクエストを出す前に、手元で CI と同じ確かめを通します。
-  - backend（`cd backend`）：`uv run ruff check`、`uv run ruff format --check`、`uv run pytest`
-  - frontend（`cd frontend`）：`npm run lint`（ESLint）、`npm run typecheck`、`npm test`（Vitest）、`npm run build`
+  - backend（`cd backend`）：`uv run ruff check`、`uv run ruff format --check`、`uv run pytest`（マイグレーションの head が1つかも、ここで確かめる）、`uv run python scripts/export_openapi.py` のあとで `git status` に openapi.json が出ない（最新）
+  - frontend（`cd frontend`）：`npm run lint`（ESLint）、`npm run typecheck`、`npm test`（Vitest）、`npm run build`、`npm run gen:api` のあとで `git status` に generated.ts が出ない（最新）
+  - CI は、openapi.json と generated.ts を書き出し直して、差分が出ると止まります。API を変えたら、書き出した2つのファイルも必ずコミットします
 - マージの順番：レビューで1人以上が承認 →「Update branch」で main を取り込む → CI（GitHub Actions）が緑になる →「Squash and merge」。CI は、main に入ったあとにも動きます。
 - ブランチ保護（main への直接の push を止め、承認と CI の成功がないとマージできなくする GitHub の設定）は、非公開のリポジトリでは GitHub の有料のプランでないと使えません。使えないときは、上の決まりをチームの約束として守ります。
 - レビューの観点：要件、テスト、認可（参加者でない人に見せない）、秘密の値、読みやすさ。`/review` のスキルで、コメントの下書きを作れます。
@@ -63,11 +66,20 @@
   uv run alembic revision --autogenerate -m "..."
   ```
 
-- **マージのあとで main の head が2つになったら**（`uv run alembic heads` が2行、`upgrade head` が Multiple head revisions で止まる）、1人が新しいブランチで `uv run alembic merge heads -m "merge heads"` を作り、プルリクエストにします。**流したマイグレーションのファイルを、消して作り直すことはしません**（ほかの人の DB にはもう流れているため）。
+- **main を取り込んだら（「Update branch」や `git pull origin main` のあと）、`uv run alembic heads` を確かめます。** ちがうブランチで作ったマイグレーションが2つとも main に入ると、ファイルはぶつからないのに head が2つになります（CI の `tests/unit/test_alembic_single_head.py` も知らせます）。2行出たら：
+
+  ```sh
+  cd backend
+  uv run alembic merge heads -m "merge heads"
+  uv run alembic upgrade head
+  git add alembic/versions && git commit -m "マイグレーションの流れを1本にまとめる"
+  ```
+
+  main そのものの head が2つになったときは、1人が新しいブランチで同じことをして、プルリクエストにします。**流したマイグレーションのファイルを、消して作り直すことはしません**（ほかの人の DB にはもう流れているため）。
 - **別のマイグレーションを含むブランチに切り替えるとき**（レビューで人のブランチを試すときなど）や、**手元の DB が壊れたとき**（Can't locate revision と出るなど）は、手元の DB を作り直します：リポジトリの直下で `./scripts/reset-db.sh`（db のコンテナとボリュームを作り直し、`alembic upgrade head` と初期データをやり直します。手元の DB のデータは消えます。テスト用の DB は、`uv run pytest` のたびに作り直されます）。
 
 ## ぶつからないための決まり
-- **API を変えたら、約束を書き出し直してコミットする。** `cd backend && uv run python scripts/export_openapi.py` → `cd frontend && npm run gen:api`。書き出し忘れは、テスト（`tests/integration/test_openapi.py`）が見つけます。`openapi.json` と `generated.ts` がコンフリクトしたら、手で直さず、`main` を取り込んでから両方を作り直します。
+- **API を変えたら、約束を書き出し直してコミットする。** `cd backend && uv run python scripts/export_openapi.py` → `cd frontend && npm run gen:api`。書き出し忘れは、テスト（`tests/integration/test_openapi.py`）と CI の「最新か」の確かめが見つけます。`openapi.json` と `generated.ts` がコンフリクトしたら、手で直さず、`main` を取り込んでから両方を作り直します。
 - **依存（ライブラリ）は、最初に入れてある。** 足すときはチームに一言かけます。`uv.lock` や `package-lock.json` がコンフリクトしたら、`main` の版を採ってから、`uv add` や `npm install <名前>` をやり直します。ふだんの準備は `npm ci`（package-lock.json のとおりに入れ、ファイルを変えない）です。
 - **テストの部品（tests/conftest.py）は共通のファイル。** だれも直しません。自分の機能のテストだけで使う fixture（会議など）は、自分のテストのファイルの中に書きます。
 
@@ -75,6 +87,7 @@
 - `backend/app/api/deps.py` の `get_current_user` は、いつも users の id 1（田中さん）の行を返す仮の形です。そのため、B〜D は A を待たずに作れます。先に初期データを入れておきます（`uv run python -m scripts.seed`）。
 - `backend/app/services/access.py` の `require_series_member(db, user_id, series_id)` も仮の形です（会議シリーズがあるかだけを確かめ、無ければ 404 SERIES_NOT_FOUND）。B〜D は、最初からこれを呼びます。参加者かどうかの確かめは、A が Section 8.2・15.1 で足します。足すと、呼んでいる全部の API に効きます。
 - テストでは、`tests/conftest.py` の `roster`（seed と同じ8名と3つの会議シリーズ）と、近道の `tanaka`、`kenta`、`megumi`、`suzuki`、`yamamoto`、`takahashi`、`ito`、`nakamura` を使い、`login_as(suzuki)` のようにログインした人を替えます。`app.dependency_overrides.clear()` は使いません。
+- 画面で見せるための会議とタスクは、Section 5.4 のあとで `cd backend && uv run python -m scripts.seed_demo` で入れます（seed のあと）。B と C がまだマージされていなくても、D はタスク一覧を、C は確認と修正の画面を見せられます。
 
 ## 毎日の共有
 - Slack のスレッドに、昨日やったこと、今日やること、困っていることを書きます。

@@ -16,7 +16,7 @@ ToDo を担当者と期限つきで会議をまたいで追いかける Web ア�
 - 本番：AWS（ALB → ECS のタスクの web（nginx）と api → RDS）。構成は infra/ の Terraform（運営が用意。Section 15.4 で動かすだけ）
 
 ## 作業の決まり
-- 実装の前にテストを書き、失敗するのを見てから作る。テストのファイルは、頼まれない限り変えない
+- 実装の前にテストを書き、失敗するのを見てから作る。いまのストーリーのために書いたテストは、頼まれない限り変えない（「スターターの仮のテスト」と書いたものは、その機能の持ち主が自分のテストへ置き換えてよい。tdd のスキル）
 - 1つの機能に1つのブランチ（例 feature/tasks-carryover）。main に直接 push しない。変更は小さく分けてコミットする
 - 自分の機能のファイルだけを直す（docs/team.md の「ファイルの持ち主」）。router.py と tests/conftest.py は、だれも直さない。共通のファイルを変えるときは、先にチームに伝える
 - マージは「Update branch」で main を取り込み、CI が緑になってから Squash and merge
@@ -30,14 +30,14 @@ ToDo を担当者と期限つきで会議をまたいで追いかける Web ア�
 
 ## コマンド
 - 準備：`cd backend && uv sync && cp .env.example .env`（値を入れる）、`cd frontend && npm ci`（パッケージを足すときだけ `npm install <名前>`）
-- DB：`docker compose up -d db` → `cd backend && uv run alembic upgrade head` → 初期データ `uv run python -m scripts.seed`（samples/ の名簿と会議シリーズ一覧から、8名と3シリーズと参加者を入れる。パスワードは .env の SEED_PASSWORD）
+- DB：`docker compose up -d db` → `cd backend && uv run alembic upgrade head` → 初期データ `uv run python -m scripts.seed`（samples/ の名簿と会議シリーズ一覧から、8名と3シリーズと参加者を入れる。パスワードは .env の SEED_PASSWORD）→ Section 5.4 のあとは、デモの会議とタスク `uv run python -m scripts.seed_demo`
 - API：`cd backend && uv run uvicorn app.main:app --reload`（http://localhost:8000/docs）。画面：`cd frontend && npm run dev`（http://localhost:5173）
 - 全部をコンテナで：`docker compose up --build`（http://localhost:8080）
 - DB の中身：`docker compose exec db psql -U postgres -d training_db -c "SELECT id, name FROM users;"`
 - API の約束：`cd backend && uv run python scripts/export_openapi.py` → `cd frontend && npm run gen:api`
 - テスト：`cd backend && uv run pytest`（先に DB を起動。テスト用の DB は毎回作り直す。1ファイルなら `uv run pytest tests/unit/test_dates.py`）、`cd frontend && npm test`
-- CI と同じ確かめ：`cd backend && uv run ruff check && uv run ruff format --check && uv run pytest`、`cd frontend && npm run lint && npm run typecheck && npm test && npm run build`（そろえるのは `uv run ruff format`、`npm run format`）
-- マイグレーション：`git pull origin main` → `cd backend && uv run alembic upgrade head` → `uv run alembic revision --autogenerate -m "..."` → 中身を読んで直す → `uv run alembic upgrade head`。head が2つになったら `uv run alembic merge heads -m "merge heads"`（流したファイルを消して作り直さない）
+- CI と同じ確かめ：`cd backend && uv run ruff check && uv run ruff format --check && uv run pytest`、`cd frontend && npm run lint && npm run typecheck && npm test && npm run build`（そろえるのは `uv run ruff format`、`npm run format`）。CI は `export_openapi.py` と `npm run gen:api` を流し直し、openapi.json と generated.ts に差分が出ると止まる
+- マイグレーション：`git pull origin main` → `cd backend && uv run alembic upgrade head` → `uv run alembic revision --autogenerate -m "..."` → 中身を読んで直す → `uv run alembic upgrade head`。main を取り込んだあと `uv run alembic heads` が2行なら、`uv run alembic merge heads -m "merge heads"` → `uv run alembic upgrade head` → できたファイルをコミット（流したファイルを消して作り直さない。CI の tests/unit/test_alembic_single_head.py も知らせる）
 - 手元の DB を作り直す（別のマイグレーションのブランチに切り替えたとき、DB が壊れたとき）：リポジトリの直下で `./scripts/reset-db.sh`
 - AWS（Section 15.4。代表の1人。アカウントと SSO のユーザーは運営が用意）：`aws sso login --profile minutes`、`export AWS_PROFILE=minutes`、`cd infra && terraform apply`、`git status` が空なのを確かめて `./scripts/deploy.sh`、`./scripts/deploy.sh seed`、片付けは `terraform -chdir=infra destroy` と SSM の /minutes/* の削除
 
@@ -47,7 +47,7 @@ ToDo を担当者と期限つきで会議をまたいで追いかける Web ア�
 - backend/app/api/deps.py：endpoints が受け取るもの（get_db、get_current_user。SessionDep、CurrentUserDep）
 - backend/app/api/v1/：endpoints/（入口。機能ごとのファイルが最初から全部ある）、schemas/（入出力の型。機能ごとにある）、router.py（全部つないである。だれも直さない）
 - backend/app/services/（判断と手順。access.py の require_series_member は仮の形で最初からある）、app/repositories/（DB の読み書き）、app/models/（テーブル）、app/llm/（Claude の API）
-- backend/prompts/：AI への指示。backend/alembic/versions/：マイグレーション。backend/scripts/：seed.py、export_openapi.py。backend/openapi.json：API の約束
+- backend/prompts/：AI への指示。backend/alembic/versions/：マイグレーション。backend/scripts/：seed.py、export_openapi.py、seed_demo.py（5.4 で作る）。backend/openapi.json：API の約束
 - backend/tests/：unit/、integration/、fixtures/（保存した LLM の結果）。conftest.py（共通。だれも直さない）に client、db_session、roster、tanaka などの近道、make_user、login_as
 - frontend/src/：pages/（画面。1人1ファイル）、components/AppLayout.tsx（共通の枠）、routes.tsx（URL と画面）、shared/api/mutator.ts（API を呼ぶ入口 customFetch）、services/api/generated.ts（orval が作る）、shared/theme/（色と文字）、lib/queryClient.ts
 - infra/：AWS の Terraform。scripts/deploy.sh：AWS で動かす。scripts/reset-db.sh：手元の DB を作り直す。compose.yaml：手元のコンテナ
@@ -57,7 +57,7 @@ ToDo を担当者と期限つきで会議をまたいで追いかける Web ア�
 - 最初からある表（マイグレーション `0f6b2a1c8e35_create_roster_tables.py`。scripts/seed.py と get_current_user が使う）
   - users(id, name, email UNIQUE, password_hash, role)、user_aliases(id, user_id, alias。UNIQUE(user_id, alias))
   - meeting_series(id, name UNIQUE, cadence)、series_members(series_id, user_id。主キーは2つの組)
-- Section 5.4 でチームが足す表：meetings、meeting_attendees、items、tasks。インデックスは tasks(assignee_id, status) と tasks(series_id, status) だけ
+- Section 5.4 でチームが足す表：meetings、meeting_attendees、items、tasks。CREATE INDEX は tasks(assignee_id, status) と tasks(series_id, status) の2つだけ。UNIQUE の制約（meetings(series_id, held_on)、tasks.item_id）はインデックスとは別のもので、必ず付ける
 - 初期データの id：users は 田中 大輔 1、佐藤 健太 2、佐藤 めぐみ 3、鈴木 一郎 4、山本 直樹 5、高橋 彩 6、伊藤 翔太 7、中村 由紀 8。meeting_series は プロダクト定例 1、全体会 2、通知告知打ち合わせ 3
 - 画面の URL：/login、/tasks（ログインした直後）、/meetings/new（取り込み。保存したら /meetings/{id} へ移る）、/meetings/{id}（確認と修正。「抽出する」ボタンもこの画面）
 - API（/api/v1）：GET /health、GET /users/me（ここまでが最初からある）、POST /auth/login、POST /auth/refresh、POST /auth/logout、GET /users、GET /series、GET /series/{series_id}/meetings、POST /meetings、GET /meetings/{meeting_id}、POST /meetings/{meeting_id}/extract、PATCH と DELETE /meetings/{meeting_id}/items/{item_id}、POST /meetings/{meeting_id}/confirm、GET /tasks、PATCH /tasks/{task_id}
@@ -69,7 +69,14 @@ ToDo を担当者と期限つきで会議をまたいで追いかける Web ア�
 - endpoints のファイル（app/api/v1/endpoints/）：health.py、users.py（/users/me はスターター、GET /users は B）、auth.py（A）、series.py と meetings.py（B）、meeting_review.py（C：GET /meetings/{meeting_id}、extract、items、confirm）、tasks.py（D）
 - schemas のファイル（app/api/v1/schemas/）：error.py、user.py（共通）、auth.py（A）、series.py と meeting.py（B）、review.py（C）、task.py（D）
 - テストの部品（tests/conftest.py）：client、db_session、roster（roster.users["tanaka"] など。ローマ字は tanaka、kenta、megumi、suzuki、yamamoto、takahashi、ito、nakamura。roster.series["teirei"]、["zentai"]、["tsuchi"]。roster.password）、近道の tanaka、kenta、megumi、suzuki、yamamoto、takahashi、ito、nakamura、make_user、login_as(user)
-- 5.4 のマイグレーションのメッセージは "add meeting tables"。作る前の仮のエンドポイントは `raise AppError(501, "NOT_IMPLEMENTED", "まだ実装していません")`
+- 5.4 のマイグレーションのメッセージは "add meeting tables"。デモのデータは backend/scripts/seed_demo.py（5.4 で作る）。作る前の仮のエンドポイントは `raise AppError(501, "NOT_IMPLEMENTED", "まだ実装していません")`
+- 設定（app/core/config.py の settings）：cookie_secure（いつも False）、cookie_samesite（手元 "lax"、本番 "strict"）、jwt_secret、app_env
+
+## ログインの Cookie の決まり（機能 A）
+- JWT（HS256、pyjwt）を httpOnly の Cookie に入れる。access_token は 15 分、path `/`。refresh_token は 7 日、path `/api/v1/auth`
+- SameSite は `settings.cookie_samesite`（手元 Lax、本番 Strict）
+- Secure は付けない（`settings.cookie_secure` は False）。本番の ALB は HTTP（80番）で返すので、Secure を付けるとブラウザが Cookie を送らず、本番でログインできなくなる。HTTPS を使わないのはブートキャンプの制約で、実際のサービスでは HTTPS にして Secure を付ける。`secure=settings.app_env == "production"` のように app_env で切り替えない
+- 画面は 401 を受けたら `/api/v1/auth/refresh` を呼んで取り直す。パスワードは pwdlib の argon2（hash_password、verify_password）
 
 ## コードの決まり
 - API はすべて /api/v1/ で始める。endpoints（入口）→ services（判断）→ repositories（DB）の3層に分け、endpoints に SQL や判断を書かない

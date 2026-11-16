@@ -7,7 +7,8 @@
 #           手元の DB が壊れたとき（Can't locate revision、Multiple head revisions と出たときなど）
 # すること：1. db のコンテナとボリュームを消して、作り直す（手元の DB のデータは、全部消える）
 #           2. いまのブランチのマイグレーションを流す（uv run alembic upgrade head）
-#           3. 初期データ（名簿の8名と会議シリーズ）を入れ直す（uv run python -m scripts.seed）
+#           3. 初期データ（名簿の8名と会議シリーズ）を入れ直す（uv run python -m scripts.seed）。
+#              Section 5.4 で作る scripts/seed_demo.py があれば、デモの会議とタスクも入れ直す
 #           テスト用のデータベース（training_db_test）も同じボリュームの中なので、一緒に消える。
 #           次の uv run pytest が、いまのブランチの形で作り直す。
 set -euo pipefail
@@ -35,5 +36,8 @@ uv run alembic upgrade head
 
 echo "3. 初期データを入れます"
 uv run python -m scripts.seed
+if [ -f scripts/seed_demo.py ]; then
+  uv run python -m scripts.seed_demo
+fi
 
 echo "作り直しました。テスト用の DB は、次の uv run pytest で作り直されます"

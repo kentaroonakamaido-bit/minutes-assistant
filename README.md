@@ -86,6 +86,8 @@ npm run dev
 
 画面を開くとタスク一覧の仮の画面（/tasks）に移り、右上に「田中 大輔」と出れば、画面 → API → DB の道が通っています（ログインの機能ができるまでは、いつも田中さんです）。
 
+Section 5.4 で会議とタスクの表を作ったあとは、画面で見せるためのデモの会議とタスクも入れられます：`cd backend && uv run python -m scripts.seed_demo`（seed のあと。scripts/seed_demo.py は 5.4 で db-design のスキルが作ります）。
+
 本番と同じ形で、全部をコンテナで動かすとき：`docker compose up --build` → http://localhost:8080
 
 別のマイグレーションを含むブランチに切り替えたとき（レビューで人のブランチを試すときなど）や、手元の DB が壊れたときは、リポジトリの直下で `./scripts/reset-db.sh` を実行します（db のコンテナとボリュームを作り直し、`alembic upgrade head` と初期データをやり直します。手元の DB のデータは消えます）。
@@ -103,6 +105,7 @@ npm run dev
 | `cd frontend && npm test` | 画面のテスト（Vitest） |
 | `cd frontend && npm run lint`、`npm run typecheck`、`npm run build`、`npm run format` | 画面の書き方と型を確かめる、ビルドする、そろえる |
 | `docker compose exec db psql -U postgres -d training_db -c "SELECT id, name FROM users;"` | 手元の DB の中身を見る |
+| `cd backend && uv run python -m scripts.seed_demo` | デモの会議とタスクを入れる（Section 5.4 のあと。seed のあとに流す） |
 | `./scripts/reset-db.sh` | 手元の DB を作り直す（ブランチを切り替えたとき、DB が壊れたとき） |
 | `./scripts/deploy.sh`、`./scripts/deploy.sh seed` | AWS で動かす、初期データを入れる（Section 15.4。代表の1人。AWS のアカウントと SSO のユーザーは運営が用意し、`aws sso login --profile minutes` と `export AWS_PROFILE=minutes` で入る） |
 
@@ -112,5 +115,5 @@ npm run dev
 
 - `backend/.env` は GitHub に送りません（.gitignore に入っています）。値をチャットや Claude Code への依頼文に貼りません。
 - テストと CI では、本物の LLM を呼びません。抽出の結果は `backend/tests/fixtures/` に保存して使い回します（費用を抑えるため）。
-- CI（GitHub Actions）は、プルリクエストと main への push で、`ruff check`、`ruff format --check`、`pytest`、ESLint、型チェック、Vitest、ビルドを動かします。マージは「Update branch」→ CI が緑 →「Squash and merge」の順です（docs/team.md）。
+- CI（GitHub Actions）は、プルリクエストと main への push で、`ruff check`、`ruff format --check`、`pytest`（マイグレーションの head が1つかも）、ESLint、型チェック、Vitest、ビルドを動かし、openapi.json と generated.ts が最新か（書き出し直して差分が出ないか）も確かめます。マージは「Update branch」→ CI が緑 →「Squash and merge」の順です（docs/team.md）。
 - AWS は、使い終わったら必ず `terraform -chdir=infra destroy` で消します（infra/README.md）。

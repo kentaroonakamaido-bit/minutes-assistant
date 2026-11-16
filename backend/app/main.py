@@ -1,8 +1,9 @@
 """API の入口。uv run uvicorn app.main:app --reload で動かす（http://localhost:8000/docs）。"""
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -31,16 +32,44 @@ HTTP_ERRORS = {
     405: ("METHOD_NOT_ALLOWED", "この方法では使えません"),
 }
 
-# 入力の形が違うとき（422）の、よく出る種類の日本語（ないものは Pydantic の英語のまま）
+# 入力の形が違うとき（422）の、よく出る種類の日本語。{…} には Pydantic が渡す値が入る
+# （ここにない種類は、Pydantic の英語のまま返す）
 FIELD_MESSAGES = {
     "missing": "必須です",
-    "string_too_short": "短すぎます",
-    "string_too_long": "長すぎます",
+    "string_too_short": "短すぎます（{min_length}文字以上）",
+    "string_too_long": "長すぎます（{max_length}文字まで）",
+    "too_short": "少なすぎます（{min_length}個以上）",
+    "too_long": "多すぎます（{max_length}個まで）",
+    "string_type": "文字で入れてください",
     "int_parsing": "整数で入れてください",
-    "date_from_datetime_parsing": "日付（例 2026-10-06）で入れてください",
+    "int_type": "整数で入れてください",
+    "float_parsing": "数で入れてください",
+    "bool_parsing": "true か false で入れてください",
     "date_parsing": "日付（例 2026-10-06）で入れてください",
+    "date_from_datetime_parsing": "日付（例 2026-10-06）で入れてください",
+    "literal_error": "決まった値のどれかにしてください（{expected}）",
+    "enum": "決まった値のどれかにしてください（{expected}）",
+    "less_than_equal": "{le} 以下にしてください",
+    "greater_than_equal": "{ge} 以上にしてください",
+    "less_than": "{lt} より小さくしてください",
+    "greater_than": "{gt} より大きくしてください",
     "json_invalid": "JSON の形が正しくありません",
 }
+
+
+def field_message(err: Mapping[str, Any]) -> str:
+    """Pydantic のエラー1つを、画面に出せる日本語にする"""
+    template = FIELD_MESSAGES.get(err["type"])
+    if template is None:
+        return str(err["msg"])
+    # 'open' or 'done' → 'open'、'done'
+    ctx = {
+        k: str(v).replace(", ", "、").replace(" or ", "、") for k, v in err.get("ctx", {}).items()
+    }
+    try:
+        return template.format(**ctx)
+    except KeyError:
+        return str(err["msg"])
 
 
 def error_json(
@@ -61,9 +90,7 @@ async def handle_validation_error(_: Request, exc: RequestValidationError) -> JS
         loc = [str(p) for p in err["loc"]]
         if len(loc) > 1 and loc[0] in {"body", "query", "path", "header", "cookie"}:
             loc = loc[1:]
-        fields.append(
-            FieldError(field=".".join(loc), message=FIELD_MESSAGES.get(err["type"], err["msg"]))
-        )
+        fields.append(FieldError(field=".".join(loc), message=field_message(err)))
     return error_json(422, "VALIDATION_ERROR", "入力の形が正しくありません", fields)
 
 
