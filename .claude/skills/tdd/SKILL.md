@@ -25,13 +25,17 @@ description: "「テストから作って」「テストを先に書いて」「
 
 ## このプロジェクトで決まっていること
 - **テストのファイルは、頼まれない限り変えない**。テストが通らないとき、テストを書き換えて通さない。テストが間違っていると思ったら、変える前に人に聞く
+- 自分の機能のファイルだけを直す（docs/team.md の「ファイルの持ち主」）。自分の API は、最初からある自分の endpoints のファイル（例 tasks.py）の router に足す。router.py、tests/conftest.py などの共通のファイルは直さない
+- **データを保存するとき**：サービスの最後で `await self.db.commit()` を1回呼んで確定する。いくつもの表を変える処理（確定 confirm など）も、全部変えてから最後に1回。`async with self.db.begin():` は使わない（それより前の読み出しで、トランザクションはもう始まっているため）。commit を忘れると、テストは通っても本物のアプリでは保存されない
+- エラーは `raise AppError(404, "MEETING_NOT_FOUND", "会議が見つかりません")` で返す（HTTPException は使わない）。会議シリーズのデータを返す前に、`app/services/access.py` の `require_series_member(db, user_id, series_id)` を呼ぶ
 - backend のテスト（pytest）：
-  - 1つの関数の決まり（例 resolve_due）は `backend/tests/unit/`、API を呼ぶテストは `backend/tests/integration/`
-  - API のテストの前に DB を起動する（`docker compose up -d db`）。テスト用の DB は自動で作られ、テストごとに書いた内容は取り消される
-  - `tests/conftest.py` の fixture：`client`（API を呼ぶ）、`db_session`（DB）、`make_user`（利用者を作る）、`login_as`（ログインした人にする）
-  - 本物の LLM は呼ばない（呼ぶとテストが失敗する）。LLM を使う処理は、`monkeypatch` で `app.llm.client.extract_items` を置き換え、`tests/fixtures/` に保存した結果を返す
-  - 参加者でない人のテスト（404 になる）を、どの API にも1つ入れる
-- frontend のテスト（Vitest）：`frontend/tests/`。fetch は `vi.stubGlobal` で決まった答えに置き換える
+  - 1つの関数の決まり（例 resolve_due）は `backend/tests/unit/`、API を呼ぶテストは `backend/tests/integration/`。ファイルは自分の機能ごとに新しく作る（例 `tests/integration/test_tasks.py`）
+  - API のテストの前に DB を起動する（`docker compose up -d db`）。テスト用の DB は `uv run pytest` のたびに作り直され、テストの中で commit しても、テストが終わると取り消される
+  - `tests/conftest.py` の fixture：`client`（API を呼ぶ）、`db_session`（DB）、`roster`（seed と同じ8名と3つの会議シリーズ。`roster.users["suzuki"]`、`roster.series["tsuchi"]`）、近道の `tanaka`、`kenta`、`megumi`、`suzuki`、`yamamoto`、`takahashi`、`ito`、`nakamura`、`make_user`（名簿にいない人を作る）、`login_as`（ログインした人を替える。例 `login_as(suzuki)`）。`app.dependency_overrides.clear()` は使わない
+  - 自分の機能のテストだけで使う fixture（会議、抽出結果など）は、自分のテストのファイルの中に書く
+  - 本物の LLM は呼ばない（呼ぶとテストが失敗する）。LLM を使う処理は、**使う側のモジュールの名前**を monkeypatch で置き換え、`tests/fixtures/` に保存した結果を返す（例 `monkeypatch.setattr(extract_service, "extract_items", fake_extract_items)`。`app.llm.client.extract_items` を置き換えても、`from ... import` で読み込んだ側には効かない）
+  - 参加者でない人のテスト（404 になる）を、どの API にも1つ入れる（例 通知告知打ち合わせ（`roster.series["tsuchi"]`）の会議を、参加者でない `suzuki` で開く）
+- frontend のテスト（Vitest）：`frontend/tests/`。画面の操作は `@testing-library/user-event`、API の答えは `msw`（`setupServer` と `http.get("*/api/v1/...")`）で決まった答えに置き換える
 - 名前と規則は CLAUDE.md の「決まった名前」に従う（例 resolve_due の規則、TaskService(db).list(user, filters)、エラーの code）
 - パッケージを足す（`uv add`、`npm install <名前>`）と、共通のファイル（pyproject.toml、uv.lock、package.json、package-lock.json）が変わる。足す前にチームに伝える（docs/team.md）
 
@@ -39,7 +43,7 @@ description: "「テストから作って」「テストを先に書いて」「
 1. **ストーリーを1つだけ選ぶ**：docs/backlog.md の受け入れ条件を読み、今回作る範囲を言葉で確かめる。
 2. **Red**：受け入れ条件をテストにし、`cd backend && uv run pytest tests/unit/test_dates.py` のように動かして、**失敗することを見せる**。
 3. **Green**：テストが通る、いちばん小さな実装をする。docs/api.md と docs/db.md の約束に従い、endpoints → services → repositories の3層に分ける。
-4. **確かめる**：`uv run pytest`、`uv run ruff check`、`uv run ruff format`、`npm test`、`npm run lint`、`npm run typecheck` を動かし、結果をそのまま見せる。API を変えたら `uv run python scripts/export_openapi.py` と `npm run gen:api` も。
+4. **確かめる**：CI と同じ確かめを動かし、結果をそのまま見せる。backend は `uv run ruff check`、`uv run ruff format --check`（そろっていなければ `uv run ruff format`）、`uv run pytest`。frontend は `npm run lint`、`npm run typecheck`、`npm test`、`npm run build`。API を変えたら `uv run python scripts/export_openapi.py` と `npm run gen:api` も。
 5. **Refactor**：通ったまま、名前や重なりを整え、もう一度テストを動かす。
 6. **コミット**：テストと実装を、1つのコミットにする。メッセージは日本語で、1行目に何を作ったか（例「持ち越しのみ表示の絞り込みを作る（GET /tasks?carried_over=true）」）。
 

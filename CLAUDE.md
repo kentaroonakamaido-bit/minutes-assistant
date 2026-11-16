@@ -18,7 +18,8 @@ ToDo を担当者と期限つきで会議をまたいで追いかける Web ア�
 ## 作業の決まり
 - 実装の前にテストを書き、失敗するのを見てから作る。テストのファイルは、頼まれない限り変えない
 - 1つの機能に1つのブランチ（例 feature/tasks-carryover）。main に直接 push しない。変更は小さく分けてコミットする
-- 自分の機能のファイルだけを直す。共通のファイルを変えるときは、先にチームに伝える（docs/team.md）
+- 自分の機能のファイルだけを直す（docs/team.md の「ファイルの持ち主」）。router.py と tests/conftest.py は、だれも直さない。共通のファイルを変えるときは、先にチームに伝える
+- マージは「Update branch」で main を取り込み、CI が緑になってから Squash and merge
 - 秘密の値は backend/.env に書き、コード、コミット、チャットに入れない。backend/.env は読まない（名前は .env.example を見る）
 - 設計書は docs/ に置く
 
@@ -28,28 +29,29 @@ ToDo を担当者と期限つきで会議をまたいで追いかける Web ア�
 - 文字起こしは、貼り付けて取り込む
 
 ## コマンド
-- 準備：`cd backend && uv sync && cp .env.example .env`（値を入れる）、`cd frontend && npm install`
+- 準備：`cd backend && uv sync && cp .env.example .env`（値を入れる）、`cd frontend && npm ci`（パッケージを足すときだけ `npm install <名前>`）
 - DB：`docker compose up -d db` → `cd backend && uv run alembic upgrade head` → 初期データ `uv run python -m scripts.seed`（samples/ の名簿と会議シリーズ一覧から、8名と3シリーズと参加者を入れる。パスワードは .env の SEED_PASSWORD）
 - API：`cd backend && uv run uvicorn app.main:app --reload`（http://localhost:8000/docs）。画面：`cd frontend && npm run dev`（http://localhost:5173）
 - 全部をコンテナで：`docker compose up --build`（http://localhost:8080）
 - DB の中身：`docker compose exec db psql -U postgres -d training_db -c "SELECT id, name FROM users;"`
 - API の約束：`cd backend && uv run python scripts/export_openapi.py` → `cd frontend && npm run gen:api`
-- テスト：`cd backend && uv run pytest`（先に DB を起動。1ファイルなら `uv run pytest tests/unit/test_dates.py`）、`cd frontend && npm test`
-- Lint：`cd backend && uv run ruff check && uv run ruff format`、`cd frontend && npm run lint && npm run typecheck && npm run format`
-- マイグレーション：`cd backend && uv run alembic revision --autogenerate -m "..."` → 中身を読んで直す → `uv run alembic upgrade head`
-- AWS（Section 15.4。代表の1人）：`cd infra && terraform apply`、`./scripts/deploy.sh`、`./scripts/deploy.sh seed`、片付けは `terraform -chdir=infra destroy`
+- テスト：`cd backend && uv run pytest`（先に DB を起動。テスト用の DB は毎回作り直す。1ファイルなら `uv run pytest tests/unit/test_dates.py`）、`cd frontend && npm test`
+- CI と同じ確かめ：`cd backend && uv run ruff check && uv run ruff format --check && uv run pytest`、`cd frontend && npm run lint && npm run typecheck && npm test && npm run build`（そろえるのは `uv run ruff format`、`npm run format`）
+- マイグレーション：`git pull origin main` → `cd backend && uv run alembic upgrade head` → `uv run alembic revision --autogenerate -m "..."` → 中身を読んで直す → `uv run alembic upgrade head`。head が2つになったら `uv run alembic merge heads -m "merge heads"`（流したファイルを消して作り直さない）
+- 手元の DB を作り直す（別のマイグレーションのブランチに切り替えたとき、DB が壊れたとき）：リポジトリの直下で `./scripts/reset-db.sh`
+- AWS（Section 15.4。代表の1人。アカウントと SSO のユーザーは運営が用意）：`aws sso login --profile minutes`、`export AWS_PROFILE=minutes`、`cd infra && terraform apply`、`git status` が空なのを確かめて `./scripts/deploy.sh`、`./scripts/deploy.sh seed`、片付けは `terraform -chdir=infra destroy` と SSM の /minutes/* の削除
 
 ## フォルダ
 - backend/app/main.py：API の入口と、例外ハンドラ（エラーを {"error": {...}} の形にする）
 - backend/app/core/：設定（config.py）、DB の接続（db.py）、パスワードと JWT（security.py）、AppError（errors.py）
 - backend/app/api/deps.py：endpoints が受け取るもの（get_db、get_current_user。SessionDep、CurrentUserDep）
-- backend/app/api/v1/：endpoints/（入口。1つの機能に1ファイル）、schemas/（入出力の型）、router.py（endpoints をつなぐ）
-- backend/app/services/（判断と手順）、app/repositories/（DB の読み書き）、app/models/（テーブル）、app/llm/（Claude の API）
+- backend/app/api/v1/：endpoints/（入口。機能ごとのファイルが最初から全部ある）、schemas/（入出力の型。機能ごとにある）、router.py（全部つないである。だれも直さない）
+- backend/app/services/（判断と手順。access.py の require_series_member は仮の形で最初からある）、app/repositories/（DB の読み書き）、app/models/（テーブル）、app/llm/（Claude の API）
 - backend/prompts/：AI への指示。backend/alembic/versions/：マイグレーション。backend/scripts/：seed.py、export_openapi.py。backend/openapi.json：API の約束
-- backend/tests/：unit/、integration/、fixtures/（保存した LLM の結果）。conftest.py に client、db_session、make_user、login_as
+- backend/tests/：unit/、integration/、fixtures/（保存した LLM の結果）。conftest.py（共通。だれも直さない）に client、db_session、roster、tanaka などの近道、make_user、login_as
 - frontend/src/：pages/（画面。1人1ファイル）、components/AppLayout.tsx（共通の枠）、routes.tsx（URL と画面）、shared/api/mutator.ts（API を呼ぶ入口 customFetch）、services/api/generated.ts（orval が作る）、shared/theme/（色と文字）、lib/queryClient.ts
-- infra/：AWS の Terraform。scripts/deploy.sh：AWS で動かす。compose.yaml：手元のコンテナ
-- docs/：rfp.md（依頼書）、team.md（担当表と決まり）、ほかの設計書。samples/：お題のサンプルデータ（代表が解凍してコミットする）
+- infra/：AWS の Terraform。scripts/deploy.sh：AWS で動かす。scripts/reset-db.sh：手元の DB を作り直す。compose.yaml：手元のコンテナ
+- docs/：rfp.md（依頼書）、team.md（担当表、ファイルの持ち主、決まり）、api.md（API の約束。見出しは 共通・A・B・C・D）、ほかの設計書。samples/：お題のサンプルデータ（代表が解凍してコミットする）
 
 ## 決まった名前（教材と合わせてある。変えない）
 - 最初からある表（マイグレーション `0f6b2a1c8e35_create_roster_tables.py`。scripts/seed.py と get_current_user が使う）
@@ -64,17 +66,22 @@ ToDo を担当者と期限つきで会議をまたいで追いかける Web ア�
 - スキーマ：ErrorResponse、ConfirmResult、UserMe。AI の抽出の形（app/llm/schemas.py）：ExtractedItem(kind: decision／todo／open、text、assignee_id、due_said、quote)、Extraction(items)
 - resolve_due の規則：基準日は会議の日。「明日」＝翌日、「今週中」＝その週の金曜、「来週の金曜」＝次の週の金曜、「月末」＝その月の最後の日。決まらない言い方は None
 - タスク一覧の並び：期限の早い順、期限なしは最後、同じなら id の順
+- endpoints のファイル（app/api/v1/endpoints/）：health.py、users.py（/users/me はスターター、GET /users は B）、auth.py（A）、series.py と meetings.py（B）、meeting_review.py（C：GET /meetings/{meeting_id}、extract、items、confirm）、tasks.py（D）
+- schemas のファイル（app/api/v1/schemas/）：error.py、user.py（共通）、auth.py（A）、series.py と meeting.py（B）、review.py（C）、task.py（D）
+- テストの部品（tests/conftest.py）：client、db_session、roster（roster.users["tanaka"] など。ローマ字は tanaka、kenta、megumi、suzuki、yamamoto、takahashi、ito、nakamura。roster.series["teirei"]、["zentai"]、["tsuchi"]。roster.password）、近道の tanaka、kenta、megumi、suzuki、yamamoto、takahashi、ito、nakamura、make_user、login_as(user)
+- 5.4 のマイグレーションのメッセージは "add meeting tables"。作る前の仮のエンドポイントは `raise AppError(501, "NOT_IMPLEMENTED", "まだ実装していません")`
 
 ## コードの決まり
 - API はすべて /api/v1/ で始める。endpoints（入口）→ services（判断）→ repositories（DB）の3層に分け、endpoints に SQL や判断を書かない
 - 入出力の型は app/api/v1/schemas/ の Pydantic v2 で書く。エンドポイントの関数の名前は、アプリ全体で重ならない名前にする（画面側のフックの名前になる）
-- エラーは `raise AppError(404, "MEETING_NOT_FOUND", "会議が見つかりません")` のように返す。message は画面にそのまま出せる日本語
+- エラーは `raise AppError(404, "MEETING_NOT_FOUND", "会議が見つかりません")` のように返す（HTTPException は使わない）。message は画面にそのまま出せる日本語
 - 参加者でない会議、シリーズ、タスクには 404 を返す（403 だと「ある」ことが分かってしまう）。確かめるのは require_series_member の1か所
 - SQL は SQLAlchemy 2 の select() で書き、値はパラメータで渡す。文字列をつなげて SQL を作らない
 - 日付は DATE、時刻は TIMESTAMPTZ（UTC で保存し、画面で日本時間に直す）
-- 確定（confirm）のように、まとめて書き込むものは1つのトランザクションにする
+- 書き込みは、サービスの最後で `await self.db.commit()` を1回呼んで確定する（get_db は自動ではコミットしない）。確定（confirm）のように、いくつもの表を変えるものも、全部変えてから最後に1回だけ commit する（途中で例外が出れば、何も保存されない）。`async with self.db.begin():` は使わない
 - LLM を呼ぶのは app/llm/client.py だけ。モデル名は MODEL の1か所。1回の抽出につき1回だけ呼ぶ。期限の日付は LLM に決めさせず、resolve_due で計算する
-- テストと CI では本物の LLM を呼ばない（モックか、tests/fixtures/ に保存した JSON）。API のテストでは、make_user と login_as でログインした人を決める
+- テストと CI では本物の LLM を呼ばない（モックか、tests/fixtures/ に保存した JSON）。置き換えるのは、使う側のモジュールの名前（例 `monkeypatch.setattr(extract_service, "extract_items", fake)`）
+- API のテストでは、roster と近道の fixture（tanaka、suzuki など）を使い、`login_as(suzuki)` でログインした人を替える。`app.dependency_overrides.clear()` は使わない。自分の機能だけで使う fixture は、自分のテストのファイルに書く
 - 画面から API を呼ぶときは、src/services/api/generated.ts のフック（useGetMe など）を使う。fetch を直接書かない。generated.ts は手で直さない
 - 色や大きさは、src/shared/theme/tokens.ts の値を MUI のテーマから使う。画面のコードに直接書かない
 - 秘密の値に、VITE_ で始まる名前を使わない（ブラウザに届くコードに入る）

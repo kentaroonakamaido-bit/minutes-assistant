@@ -1,3 +1,5 @@
+"""API が動いているかの確かめ（GET /health）。最初からある（スターター）。だれも直さない。"""
+
 from fastapi import APIRouter
 
 from app.api.v1.schemas.health import HealthResponse

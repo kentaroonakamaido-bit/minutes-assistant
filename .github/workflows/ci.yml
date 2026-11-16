@@ -1,10 +1,13 @@
-# プルリクエストのたびに、API（backend）と画面（frontend）を自動で確かめる（CI）。
+# プルリクエストのたびと、main に入ったときに、API（backend）と画面（frontend）を自動で確かめる（CI）。
+# 確かめるもの：ruff check、ruff format --check、pytest、ESLint、型チェック、Vitest、ビルド（docs/team.md と同じ）
 # CI では LLM を呼ばない（テストではモックに置き換える）。GitHub に API キーを置かない。
 # アクションは、書き換えられないようにコミットの SHA で固定している（後ろのコメントが版）
 name: CI
 
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -34,6 +37,8 @@ jobs:
     env:
       # backend/.env と同じ名前で渡す（DB の住所は、app/core/config.py が組み立てる）
       POSTGRES_PASSWORD: postgres
+      # JWT のテストに使う鍵。CI の中だけの値で、本番の鍵ではない（本番は SSM の /minutes/JWT_SECRET）
+      JWT_SECRET: ci-only-jwt-secret-for-tests-not-for-production
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
@@ -71,3 +76,5 @@ jobs:
         run: npm run typecheck
       - name: テスト（Vitest）
         run: npm test
+      - name: ビルド（vite build）
+        run: npm run build

@@ -18,7 +18,11 @@ description: "「レビューして」「プルリクエストを見て」「マ
 - コミットメッセージは日本語。リリースのタグ、CHANGELOG、worktree は、このスプリントでは使わない
 
 ## 読むもの
-- プルリクエストの説明と差分：`gh pr view <番号>`、`gh pr diff <番号>`（読むだけ）。番号が無ければ `git diff main...HEAD`
+- プルリクエストの説明と差分（読むだけ）：
+  - gh（GitHub CLI）があれば `gh pr view <番号>`、`gh pr diff <番号>`
+  - gh が無ければ `git fetch origin pull/<番号>/head:pr-<番号>` のあと `git diff main...pr-<番号>`（その前に、手元の main を最新にしておく：`git switch main` → `git pull`）
+  - 番号が無い（自分のブランチを見る）ときは `git diff main...HEAD`
+- 人のブランチを手元で動かして確かめるときは、`git switch pr-<番号>` のあと `./scripts/reset-db.sh`（マイグレーションが違うと、手元の DB が合わなくなるため）。終わったら自分のブランチに戻し、もう一度 `./scripts/reset-db.sh`
 - 関係するストーリーの受け入れ条件（docs/backlog.md）、API の約束（docs/api.md、backend/openapi.json）、表（docs/db.md）
 
 ## 作るもの
@@ -47,7 +51,8 @@ description: "「レビューして」「プルリクエストを見て」「マ
 3. **認可**：参加者でない会議・シリーズ・タスクに 404 を返すか（require_series_member を通っているか）。ほかの人のデータが一覧に混ざらないか
 4. **秘密の値**：.env の値、API キー、パスワードが、コード、コミット、ログに入っていないか。ログに文字起こしの本文や個人情報を出していないか。VITE_ で始まる名前に秘密を入れていないか
 5. **読みやすさ**：endpoints → services → repositories の3層か。名前が CLAUDE.md の「決まった名前」と同じか。同じ処理が重なっていないか
-6. **約束**：API を変えたのに openapi.json と generated.ts を作り直していない、マイグレーションが2つ以上ある（`uv run alembic heads` が2行）、などがないか
+6. **約束**：API を変えたのに openapi.json と generated.ts を作り直していない、マイグレーションの head が2つある（`uv run alembic heads` が2行。直し方は `uv run alembic merge heads -m "merge heads"`）、ほかの人の持ち物のファイル（router.py、tests/conftest.py など。docs/team.md）を変えている、などがないか
+7. **保存**：書き込むサービスの最後に `await self.db.commit()` があるか（無いと、テストは通っても本物のアプリでは保存されない）。`async with db.begin():` を使っていないか
 
 ## 場面ごとの使い方
 - Section 2.4・2.5（最初のプルリクエスト）：小さな差分で、頼み方と受け方を練習する

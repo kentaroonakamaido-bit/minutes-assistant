@@ -21,8 +21,12 @@
 ## 動かし方（代表の1人）
 順番と確かめ方は、`/deploy` のスキルのチェックリストに沿って進めます。
 
+AWS のアカウントと IAM Identity Center（SSO）のユーザーは、運営がチームごとに用意します。代表は、運営からの招待を受けてから始めます（ルートユーザーは使いません）。
+
 ```sh
-aws configure sso                       # または IAM のアクセスキーで aws configure（ルートユーザーは使わない）
+aws configure sso --profile minutes      # 最初の1回だけ（運営から届いた SSO の URL などを入れる）
+aws sso login --profile minutes          # 作業する日ごとに
+export AWS_PROFILE=minutes               # このターミナルで使うプロファイル
 cd infra && terraform init && terraform apply && cd ..
 
 # 秘密の値を SSM に入れる（値を画面やファイルに残さない）
@@ -30,6 +34,7 @@ aws ssm put-parameter --name /minutes/DATABASE_URL --type SecureString --value "
 aws ssm put-parameter --name /minutes/JWT_SECRET --type SecureString --value "$(openssl rand -hex 32)"
 read -rs KEY && aws ssm put-parameter --name /minutes/ANTHROPIC_API_KEY --type SecureString --value "$KEY"
 
+git status                              # 何も出ないこと（コミットしていない変更があると、deploy.sh は止まる）
 ./scripts/deploy.sh                     # イメージを送る → 本番の表を新しくする → ECS を入れ直す
 ./scripts/deploy.sh seed                # 初期データ（名簿の8名と会議シリーズ3件）を入れる
 terraform -chdir=infra output alb_url   # アプリの URL
@@ -37,6 +42,7 @@ terraform -chdir=infra output alb_url   # アプリの URL
 
 - `terraform apply` の直後は、まだイメージが無いので、ECS のタスクの起動の失敗が続きます。`./scripts/deploy.sh` を流すと直ります。
 - `read -rs KEY` は、打った文字を画面に出さずに受け取ります。API キーは、チームで1本に決めたものを使います。
+- デモでログインするときは、代表が画面を共有して入ります（SEED_PASSWORD をチャットに書きません）。
 
 ## 料金と止め方
 - 動かしている間は、ALB、RDS、ECS のタスク、パブリック IPv4 などに料金がかかります。目安は1日あたり 1.9〜2.6 ドルほど（例。東京リージョン）です。正しい金額は、AWS の料金のページで確かめます。

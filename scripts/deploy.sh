@@ -6,8 +6,9 @@
 #                              3. ECS のサービスを、新しいイメージで入れ直す
 #   ./scripts/deploy.sh seed   初期データを入れる（ECS の一度きりのタスクで python -m scripts.seed を動かす）
 #
-# 先にすること：aws configure sso（または IAM のアクセスキー）、cd infra && terraform apply、
-# SSM に秘密の値を入れる。イメージのタグは、いまのコミットの SHA（:latest は使わない）
+# 先にすること：aws sso login --profile minutes と export AWS_PROFILE=minutes（AWS のアカウントと SSO の
+# ユーザーは運営が用意する）、cd infra && terraform apply、SSM に秘密の値を入れる。
+# イメージのタグは、いまのコミットの SHA（:latest は使わない）。コミットしていない変更があると止まる
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -20,7 +21,8 @@ for cmd in aws docker terraform jq git; do
   command -v "$cmd" >/dev/null || fail "$cmd が見つかりません。入れてから、もう一度実行してください（jq は brew install jq）"
 done
 docker info >/dev/null 2>&1 || fail "Docker が動いていません。Docker Desktop を起動してください"
-aws sts get-caller-identity >/dev/null 2>&1 || fail "AWS にログインしていません。aws sso login（または aws configure）を実行してください"
+aws sts get-caller-identity >/dev/null 2>&1 ||
+  fail "AWS にログインしていません。aws sso login --profile minutes を実行し、export AWS_PROFILE=minutes にしてください"
 
 # infra/ の terraform output から、作ったものの名前を読む
 tf() { terraform -chdir=infra output -raw "$1" 2>/dev/null || fail "infra の値（$1）が読めません。先に cd infra && terraform apply を実行してください"; }

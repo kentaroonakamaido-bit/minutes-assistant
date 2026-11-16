@@ -16,9 +16,19 @@ from app.models import User
 
 
 async def get_db() -> AsyncIterator[AsyncSession]:
-    """リクエストごとに1つのセッションを渡し、終わったら閉じる"""
+    """リクエストごとに1つのセッションを渡し、終わったら閉じる。
+
+    自動ではコミットしない。書き込みは、サービスの最後で `await self.db.commit()` を1回呼んで確定する
+    （いくつもの表を変える確定 confirm なども、全部変えてから最後に1回だけ）。
+    途中で例外が起きたら、ここで rollback するので、何も保存されない（これがトランザクション）。
+    `async with db.begin():` は使わない（それより前の読み出しで、トランザクションはもう始まっているため）。
+    """
     async with SessionLocal() as session:
-        yield session
+        try:
+            yield session
+        except Exception:
+            await session.rollback()
+            raise
 
 
 SessionDep = Annotated[AsyncSession, Depends(get_db)]

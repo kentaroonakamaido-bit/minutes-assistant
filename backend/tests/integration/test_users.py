@@ -1,7 +1,6 @@
 from collections.abc import Awaitable, Callable
 
 from httpx import AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import User
 
@@ -25,16 +24,11 @@ async def test_me_returns_the_logged_in_user(
     }
 
 
-async def test_temporary_login_is_user_1(client: AsyncClient, db_session: AsyncSession) -> None:
-    """仮の get_current_user は、いつも id 1 の人を返す（機能 A がマージされたら、このテストは消す）"""
-    db_session.add(
-        User(id=1, name="田中 大輔", email="tanaka@example.com", password_hash="-", role="PM")
-    )
-    await db_session.flush()
-
+async def test_temporary_login_is_user_1(client: AsyncClient, tanaka: User) -> None:
+    """仮の get_current_user は、いつも id 1 の人（田中さん）を返す（機能 A がマージされたら、このテストは消す）"""
     res = await client.get("/api/v1/users/me")
 
-    assert res.json()["name"] == "田中 大輔"
+    assert res.json() == {"id": 1, "name": "田中 大輔", "email": "tanaka@example.com", "role": "PM"}
 
 
 async def test_me_without_initial_data_is_401(client: AsyncClient) -> None:

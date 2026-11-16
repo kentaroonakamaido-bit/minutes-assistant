@@ -5,7 +5,7 @@
 読むもの：リポジトリの直下の samples/（お題の資料の「サンプルデータ.zip」を解凍したもの）
   - samples/チーム名簿.csv          列：氏名、会議での呼ばれ方、役割
   - samples/会議シリーズ一覧.csv    列：会議、頻度、参加者
-書くもの：users、user_aliases、meeting_series、series_members（Section 5.4 で作るテーブル）
+書くもの：users、user_aliases、meeting_series、series_members（最初のマイグレーション 0f6b2a1c8e35 の表）
 パスワード：backend/.env の SEED_PASSWORD（8名とも同じ。argon2 のハッシュにして保存する）
 メール：姓のローマ字@example.com。同じ姓の人は 名.姓@example.com（例 kenta.sato@example.com）
 
@@ -173,8 +173,8 @@ async def check_tables() -> None:
         for table in TABLES:
             if (await conn.execute(text("SELECT to_regclass(:t)"), {"t": table})).scalar() is None:
                 raise SeedError(
-                    f"テーブル {table} がまだありません。Section 5.4 でテーブルのマイグレーションを作り、"
-                    "uv run alembic upgrade head を実行してから、もう一度実行してください"
+                    f"テーブル {table} がまだありません。先に uv run alembic upgrade head を実行してから、"
+                    "もう一度実行してください"
                 )
 
 
@@ -254,7 +254,7 @@ async def main() -> None:
     except OperationalError as e:
         raise SeedError(
             "データベースにつながりません。docker compose up -d db で DB を起動し、"
-            "backend/.env の DATABASE_URL を確かめてください"
+            "backend/.env の POSTGRES_PASSWORD（と、DB_HOST などを書いたときはその値）を確かめてください"
         ) from e
     finally:
         await engine.dispose()
