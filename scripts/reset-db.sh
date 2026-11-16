@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 手元のデータベースを作り直す。リポジトリの直下で実行する（Section 15.3）。
+# 手元のデータベースを作り直す。リポジトリの直下で実行する（Section 5.3）。
 #
 #   ./scripts/reset-db.sh
 #

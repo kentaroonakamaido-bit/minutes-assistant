@@ -21,7 +21,8 @@ description: "「レビューして」「プルリクエストを見て」「マ
 - プルリクエストの説明と差分（読むだけ）：
   - gh（GitHub CLI）があれば `gh pr view <番号>`、`gh pr diff <番号>`
   - gh が無ければ `git fetch origin pull/<番号>/head:pr-<番号>` のあと `git diff main...pr-<番号>`（その前に、手元の main を最新にしておく：`git switch main` → `git pull`）
-  - 番号が無い（自分のブランチを見る）ときは `git diff main...HEAD`
+  - プルリクエストがまだ無いブランチ（Section 15.2 で見せ合うとき）は、`git fetch origin <ブランチ>` のあと `git diff main...origin/<ブランチ>`（例 `git fetch origin feature/tasks-carryover` → `git diff main...origin/feature/tasks-carryover`）
+  - 自分のブランチを見るときは `git diff main...HEAD`
 - 人のブランチを手元で動かして確かめるときは、`git switch pr-<番号>` のあと `./scripts/reset-db.sh`（マイグレーションが違うと、手元の DB が合わなくなるため）。終わったら自分のブランチに戻し、もう一度 `./scripts/reset-db.sh`
 - 関係するストーリーの受け入れ条件（docs/backlog.md）、API の約束（docs/api.md、backend/openapi.json）、表（docs/db.md）
 

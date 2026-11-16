@@ -70,7 +70,8 @@ resource "aws_iam_role" "github_deploy" {
   assume_role_policy = data.aws_iam_policy_document.github_assume[0].json
 }
 
-# できること：イメージを ECR に送る、タスク定義を登録する、一度きりのタスクとサービスの更新（最小限の権限）
+# できること：イメージを ECR に送る、タスク定義を登録する、一度きりのタスクとサービスの更新、
+# そのログを読む（最小限の権限）
 data "aws_iam_policy_document" "github_deploy" {
   count = local.github_oidc ? 1 : 0
 
@@ -106,6 +107,11 @@ data "aws_iam_policy_document" "github_deploy" {
   statement {
     actions   = ["iam:PassRole"]
     resources = [aws_iam_role.task_execution.arn]
+  }
+  statement {
+    # 一度きりのタスク（マイグレーション）が失敗したとき、CI がそのログ（/ecs/minutes）を出せるようにする
+    actions   = ["logs:GetLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.ecs.arn}:*"]
   }
 }
 

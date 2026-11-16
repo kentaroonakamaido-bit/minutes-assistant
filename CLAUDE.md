@@ -61,11 +61,17 @@ ToDo を担当者と期限つきで会議をまたいで追いかける Web ア�
 - 初期データの id：users は 田中 大輔 1、佐藤 健太 2、佐藤 めぐみ 3、鈴木 一郎 4、山本 直樹 5、高橋 彩 6、伊藤 翔太 7、中村 由紀 8。meeting_series は プロダクト定例 1、全体会 2、通知告知打ち合わせ 3
 - 画面の URL：/login、/tasks（ログインした直後）、/meetings/new（取り込み。保存したら /meetings/{id} へ移る）、/meetings/{id}（確認と修正。「抽出する」ボタンもこの画面）
 - API（/api/v1）：GET /health、GET /users/me（ここまでが最初からある）、POST /auth/login、POST /auth/refresh、POST /auth/logout、GET /users、GET /series、GET /series/{series_id}/meetings、POST /meetings、GET /meetings/{meeting_id}、POST /meetings/{meeting_id}/extract、PATCH と DELETE /meetings/{meeting_id}/items/{item_id}、POST /meetings/{meeting_id}/confirm、GET /tasks、PATCH /tasks/{task_id}
-- エラーの code：VALIDATION_ERROR（422）、NOT_AUTHENTICATED（401）、MEETING_NOT_FOUND、SERIES_NOT_FOUND（404）、MEETING_EXISTS、MEETING_CONFIRMED（409）、LLM_UNAVAILABLE（503）、NOT_IMPLEMENTED（501。作る前の仮）、INTERNAL_ERROR（500）
+- エラーの code（これで全部。message は例）：
+  - 401 NOT_AUTHENTICATED「ログインしてください」（ログインしていない・期限切れ）
+  - 404 SERIES_NOT_FOUND「会議シリーズが見つかりません」、MEETING_NOT_FOUND「会議が見つかりません」、ITEM_NOT_FOUND「抽出結果が見つかりません」、TASK_NOT_FOUND「タスクが見つかりません」（無いものも、参加していなくて見えないものも、同じ code）
+  - 409 MEETING_EXISTS「同じ日の会議が、もう取り込まれています」（同じ会議シリーズ・同じ日）、MEETING_CONFIRMED「この会議は確定済みです」、ASSIGNEE_REQUIRED「担当者が空の ToDo があります」（確定できない。Section 5.2）
+  - 422 VALIDATION_ERROR、501 NOT_IMPLEMENTED（作る前の仮）、503 LLM_UNAVAILABLE、500 INTERNAL_ERROR
 - 関数：get_db、get_current_user（app/api/deps.py）、AppError（app/core/errors.py）、hash_password、verify_password、create_access_token、decode_token（app/core/security.py）、require_series_member(db, user_id, series_id)（app/services/access.py）、resolve_due(due_said, held_on)（app/services/dates.py）、extract_items(transcript, roster, attendees, held_on)（app/llm/client.py）、ExtractService.run(meeting_id, user)、MeetingService.confirm(meeting_id, user)、TaskService(db).list(user, filters)、TaskService(db).set_status(...)
 - スキーマ：ErrorResponse、ConfirmResult、UserMe。AI の抽出の形（app/llm/schemas.py）：ExtractedItem(kind: decision／todo／open、text、assignee_id、due_said、quote)、Extraction(items)
 - resolve_due の規則：基準日は会議の日。「明日」＝翌日、「今週中」＝その週の金曜、「来週の金曜」＝次の週の金曜、「月末」＝その月の最後の日。決まらない言い方は None
 - タスク一覧の並び：期限の早い順、期限なしは最後、同じなら id の順
+- services と repositories のファイル（最初からある）：B は services/import_service.py（ImportService）と repositories/import_repository.py。C は services/meeting_service.py（MeetingService：get_visible、confirm など）、services/extract_service.py（ExtractService）、services/dates.py（resolve_due。C が作る）、repositories/meeting_repository.py と item_repository.py。D は services/task_service.py（TaskService）と repositories/task_repository.py。A は services/access.py（require_series_member）
+- 確定（C）は、tasks の行を MeetingService.confirm の中で直接作る（self.db.add(Task(...))。Section 5.2）。D の task_repository.py は直さない
 - endpoints のファイル（app/api/v1/endpoints/）：health.py、users.py（/users/me はスターター、GET /users は B）、auth.py（A）、series.py と meetings.py（B）、meeting_review.py（C：GET /meetings/{meeting_id}、extract、items、confirm）、tasks.py（D）
 - schemas のファイル（app/api/v1/schemas/）：error.py、user.py（共通）、auth.py（A）、series.py と meeting.py（B）、review.py（C）、task.py（D）
 - テストの部品（tests/conftest.py）：client、db_session、roster（roster.users["tanaka"] など。ローマ字は tanaka、kenta、megumi、suzuki、yamamoto、takahashi、ito、nakamura。roster.series["teirei"]、["zentai"]、["tsuchi"]。roster.password）、近道の tanaka、kenta、megumi、suzuki、yamamoto、takahashi、ito、nakamura、make_user、login_as(user)
@@ -82,7 +88,21 @@ ToDo を担当者と期限つきで会議をまたいで追いかける Web ア�
 - API はすべて /api/v1/ で始める。endpoints（入口）→ services（判断）→ repositories（DB）の3層に分け、endpoints に SQL や判断を書かない
 - 入出力の型は app/api/v1/schemas/ の Pydantic v2 で書く。エンドポイントの関数の名前は、アプリ全体で重ならない名前にする（画面側のフックの名前になる）
 - エラーは `raise AppError(404, "MEETING_NOT_FOUND", "会議が見つかりません")` のように返す（HTTPException は使わない）。message は画面にそのまま出せる日本語
-- 参加者でない会議、シリーズ、タスクには 404 を返す（403 だと「ある」ことが分かってしまう）。確かめるのは require_series_member の1か所
+- 参加者でない会議、シリーズ、タスクには 404 を返す（403 だと「ある」ことが分かってしまう）。参加者かの確かめは require_series_member の1か所だけで行い、SQL やサービスに自分で書かない
+- 見えない行は、無い行と同じ 404 の code にする（get_visible の形）。会議なら MeetingService.get_visible、タスクなら TaskService.get_visible のように、サービスに1つ作り、どの API もそれを通す：
+  ```python
+  async def get_visible(self, meeting_id: int, user: User) -> Meeting:
+      """参加している会議だけを返す。無い会議も、見えない会議も、同じ 404 にする"""
+      meeting = await self.meetings.get(meeting_id)
+      if meeting is None:
+          raise AppError(404, "MEETING_NOT_FOUND", "会議が見つかりません")
+      try:
+          await require_series_member(self.db, user.id, meeting.series_id)
+      except AppError:  # 参加していない会議も、無い会議と同じに見せる
+          raise AppError(404, "MEETING_NOT_FOUND", "会議が見つかりません") from None
+      return meeting
+  ```
+- id を2つ受け取る API（PATCH・DELETE /meetings/{meeting_id}/items/{item_id}）は、item を meeting_id と item_id の両方で探す。その会議の item でなければ 404 ITEM_NOT_FOUND
 - SQL は SQLAlchemy 2 の select() で書き、値はパラメータで渡す。文字列をつなげて SQL を作らない
 - 日付は DATE、時刻は TIMESTAMPTZ（UTC で保存し、画面で日本時間に直す）
 - 書き込みは、サービスの最後で `await self.db.commit()` を1回呼んで確定する（get_db は自動ではコミットしない）。確定（confirm）のように、いくつもの表を変えるものも、全部変えてから最後に1回だけ commit する（途中で例外が出れば、何も保存されない）。`async with self.db.begin():` は使わない

@@ -26,13 +26,14 @@
 | 機能 | backend（backend/app/ の下） | frontend（frontend/src/ の下） |
 |---|---|---|
 | A | api/v1/endpoints/auth.py、api/v1/schemas/auth.py、api/deps.py の get_current_user（仮の形を置き換える）、services/access.py の require_series_member（参加者かの確かめを足す）、core/security.py の JWT の関数 | pages/LoginPage.tsx、context/AuthContext.tsx（新しく作る）、ログインしていないとき（401）の動き：components/AppLayout.tsx の 401 の表示と、shared/api/mutator.ts の 401 → /auth/refresh |
-| B | api/v1/endpoints/users.py（GET /users を足す）、api/v1/schemas/user.py（GET /users の形を足す）、api/v1/endpoints/series.py、api/v1/endpoints/meetings.py、api/v1/schemas/series.py、api/v1/schemas/meeting.py | pages/ImportPage.tsx |
-| C | api/v1/endpoints/meeting_review.py、api/v1/schemas/review.py、llm/client.py の extract_items、llm/schemas.py、services/dates.py（resolve_due）、backend/prompts/extract.md | pages/ReviewPage.tsx |
-| D | api/v1/endpoints/tasks.py、api/v1/schemas/task.py | pages/TasksPage.tsx |
+| B | api/v1/endpoints/users.py（GET /users を足す）、api/v1/schemas/user.py（GET /users の形を足す）、api/v1/endpoints/series.py、api/v1/endpoints/meetings.py、api/v1/schemas/series.py、api/v1/schemas/meeting.py、services/import_service.py、repositories/import_repository.py | pages/ImportPage.tsx |
+| C | api/v1/endpoints/meeting_review.py、api/v1/schemas/review.py、services/meeting_service.py（get_visible、確定 confirm など）、services/extract_service.py、services/dates.py（resolve_due。新しく作る）、repositories/meeting_repository.py、repositories/item_repository.py、llm/client.py の extract_items、llm/schemas.py、backend/prompts/extract.md | pages/ReviewPage.tsx |
+| D | api/v1/endpoints/tasks.py、api/v1/schemas/task.py、services/task_service.py、repositories/task_repository.py | pages/TasksPage.tsx |
 
-- endpoints と schemas のファイルは、最初から全部あります。`api/v1/router.py` には全部つないであるので、だれも router.py を直しません。自分の API は、自分の endpoints のファイルの router に足します。
+- endpoints、schemas、services、repositories のファイルは、最初から全部あります（中身は空で、先頭に持ち主が書いてあります）。`api/v1/router.py` には全部つないであるので、だれも router.py を直しません。自分の API は、自分の endpoints のファイルの router に足します。
 - A は users.py を直しません（/users/me はそのまま。ログインした人は get_current_user で決まります）。
-- 自分の機能の services、repositories、テストは、新しいファイルとして作ります（例 `app/services/task_service.py`、`app/repositories/task_repository.py`、`tests/integration/test_tasks.py`）。
+- 確定（C）は、ToDo からタスクの行を MeetingService.confirm の中で直接作ります（`self.db.add(Task(...))`。Section 5.2 の形）。D の task_repository.py は直しません。会議を新しく作るのは B の import_repository.py、会議を読む・状態を変えるのは C の meeting_repository.py です。
+- 自分の機能のテストは、新しいファイルとして作ります（例 `tests/integration/test_tasks.py`）。
 - スターターの仮のテスト（「スターターの仮のテスト」と書いてあるもの）は、その機能の持ち主が、自分の機能を作るときに自分のテストへ置き換えてかまいません：`frontend/tests/routes.test.tsx` の「機能 A〜D」の印の確かめ、`backend/tests/integration/test_users.py` の `test_temporary_login_is_user_1` と `test_me_without_initial_data_is_401`（A）。
 - `backend/scripts/seed_demo.py`（デモのデータ）は、Section 5.4 で表と一緒に作ります。表を変えるプルリクエストでは、同じプルリクエストで seed_demo.py も直します。
 - docs/api.md は、Section 6.3 で代表がまとめて書きます。そのあとは、自分の機能の見出しの中だけを直します。

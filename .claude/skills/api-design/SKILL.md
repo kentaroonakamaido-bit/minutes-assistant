@@ -35,8 +35,9 @@ description: "「API を設計して」「API の一覧を作って」「入力�
 - 最初からあるもの：GET /health、GET /users/me（機能 A がマージされるまでは、いつも田中さん）
 - 一覧（Section 6.3 の正解例）：POST /auth/login、POST /auth/refresh、POST /auth/logout、GET /users、GET /series、GET /series/{series_id}/meetings、POST /meetings、GET /meetings/{meeting_id}、POST /meetings/{meeting_id}/extract、PATCH・DELETE /meetings/{meeting_id}/items/{item_id}、POST /meetings/{meeting_id}/confirm、GET /tasks、PATCH /tasks/{task_id}
 - 状態の番号：200、201（作った）、204（中身なし）、401（ログインしていない）、404、409（状態が合わない・重複）、422（入力の形）、500、503（LLM が使えない）
-- エラーの形は `{"error": {"code", "message"}}`（422 は fields も。app/main.py の例外ハンドラが作る）。code の例：MEETING_NOT_FOUND、SERIES_NOT_FOUND、MEETING_EXISTS、MEETING_CONFIRMED、VALIDATION_ERROR、LLM_UNAVAILABLE、NOT_IMPLEMENTED
-- **参加者でない会議・シリーズ・タスクには 404 を返す**（403 だと「ある」ことが分かってしまう）
+- エラーの形は `{"error": {"code", "message"}}`（422 は fields も。app/main.py の例外ハンドラが作る）。code は CLAUDE.md の「エラーの code」の中から選ぶ：NOT_AUTHENTICATED（401）、SERIES_NOT_FOUND・MEETING_NOT_FOUND・ITEM_NOT_FOUND・TASK_NOT_FOUND（404）、MEETING_EXISTS・MEETING_CONFIRMED・ASSIGNEE_REQUIRED（409）、VALIDATION_ERROR（422）、NOT_IMPLEMENTED（501）、LLM_UNAVAILABLE（503）
+- 見えない行は、無い行と同じ 404 と同じ code にする（get_visible の形。CLAUDE.md）。docs/api.md にも、そう書く（例 参加者でない会議も、無い会議も 404 MEETING_NOT_FOUND）。参加者かの確かめは require_series_member の1か所だけ
+- **参加者でない会議・シリーズ・タスクには 404 を返す**（403 だと「ある」ことが分かってしまう）。/meetings/{meeting_id}/items/{item_id} は、item がその会議のものでなければ 404 ITEM_NOT_FOUND
 - 一覧（GET /tasks）はページに分ける：page（1〜）、per_page（既定 20、最大 100）。返すのは {items, total, page, per_page}
 - 入力の決まりは Pydantic の Field で書く（例 transcript は1〜20000字）
 - エンドポイントの関数の名前は、アプリ全体で重ならないようにする（get_meeting、list_tasks など）。画面側のフックの名前（useGetMeeting、useListTasks）になる。重なると `uv run pytest` が知らせる
