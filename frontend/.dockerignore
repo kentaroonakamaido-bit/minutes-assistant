@@ -1,0 +1,5 @@
+# イメージに入れないもの（node_modules はコンテナの中で npm ci して入れ直す）
+node_modules
+dist
+coverage
+.env*.local

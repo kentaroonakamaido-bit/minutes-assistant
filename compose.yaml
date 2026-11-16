@@ -1,0 +1,46 @@
+# 手元で、DB・API・画面をコンテナで動かす。秘密の値は backend/.env から読む
+#   docker compose up -d db       DB だけ動かす（ふだんの開発。API と画面は手元で動かす）
+#   docker compose up --build     全部を動かす（http://localhost:8080。本番の AWS と同じ形）
+#   docker compose down           止める（DB のデータは残る。消すときは down -v）
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: training_db
+      POSTGRES_USER: postgres
+    env_file: ./backend/.env # POSTGRES_PASSWORD を読む
+    ports:
+      - "127.0.0.1:5432:5432" # この PC からだけつなげる
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d training_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      DB_HOST: db # コンテナの中では、DB の住所は localhost ではなく db
+    # 起動のたびに、まだ流していないマイグレーションを流してから API を動かす（手元の compose だけ。
+    # 本番は scripts/deploy.sh が、一度きりのタスクで流す）
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: ./frontend
+    environment:
+      API_UPSTREAM: api:8000 # nginx が /api/ を回す先
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      - api
+
+volumes:
+  db-data:

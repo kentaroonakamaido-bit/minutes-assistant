@@ -1,0 +1,8 @@
+# イメージに入れないもの（.venv を入れると、ビルドがとても遅くなる）
+.venv
+.env
+__pycache__
+.pytest_cache
+.ruff_cache
+tests
+samples

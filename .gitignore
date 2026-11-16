@@ -1,0 +1,35 @@
+# 秘密の値（.env.example だけをコミットする）
+.env
+.env.*
+!.env.example
+# 画面の開発サーバの設定（秘密の値は入っていない）
+!frontend/.env.development
+
+# Python（backend）
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node（frontend）
+node_modules/
+dist/
+coverage/
+*.local
+*.tsbuildinfo
+
+# Terraform（infra）。state には DB のパスワードが入るので、コミットしない
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log
+
+# Claude Code の個人の設定
+.claude/settings.local.json
+
+# OS とエディタ
+.DS_Store
+.idea/
+.vscode/
+*.log

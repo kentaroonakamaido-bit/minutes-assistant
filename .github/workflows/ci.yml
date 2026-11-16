@@ -1,0 +1,73 @@
+# プルリクエストのたびに、API（backend）と画面（frontend）を自動で確かめる（CI）。
+# CI では LLM を呼ばない（テストではモックに置き換える）。GitHub に API キーを置かない。
+# アクションは、書き換えられないようにコミットの SHA で固定している（後ろのコメントが版）
+name: CI
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      # テスト用の PostgreSQL（このジョブの中だけの使い捨て）
+      db:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: training_db
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # backend/.env と同じ名前で渡す（DB の住所は、app/core/config.py が組み立てる）
+      POSTGRES_PASSWORD: postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.9.30" # backend/Dockerfile の ghcr.io/astral-sh/uv:0.9 とそろえる
+          working-directory: backend
+          enable-cache: true
+      - name: 依存を入れる
+        run: uv sync --locked
+      - name: Lint（ruff check）
+        run: uv run ruff check
+      - name: 書き方のそろい（ruff format）
+        run: uv run ruff format --check
+      - name: テスト（pytest）
+        run: uv run pytest
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: 依存を入れる
+        run: npm ci
+      - name: Lint（ESLint）
+        run: npm run lint
+      - name: 型チェック（tsc）
+        run: npm run typecheck
+      - name: テスト（Vitest）
+        run: npm test

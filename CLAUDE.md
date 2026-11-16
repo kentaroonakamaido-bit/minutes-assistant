@@ -1,0 +1,87 @@
+# minutes-assistant
+
+会議の文字起こしを貼ると、AI が決定事項、ToDo、未決事項に仕分け、人が確かめて直してから確定し、
+ToDo を担当者と期限つきで会議をまたいで追いかける Web アプリ。チームで、機能ごとに1人が受け持って作る。
+
+## 言葉
+- 返事は日本語で書く。このリポジトリで作るファイル（docs/ の設計書、画面の文言、コードのコメント、コミットメッセージ、プルリクエストの説明）も日本語で書く。コード、コマンド、ファイル名、ライブラリの名前は英語のまま
+- .claude/skills には英語のスキルもある。英語のスキルを読んで作業しても、返事と作るファイルは日本語にする
+- 説明は、プログラミングを学び始めた人に分かる言葉で書く。新しい言葉を使うときは、ひとことで意味を添える
+
+## 技術
+- 画面（frontend/）：React 19 + Vite + TypeScript、MUI v9、TanStack Query v5、react-router-dom。API の型とフックは orval で作る
+- API（backend/）：Python 3.13、FastAPI、Pydantic v2、SQLAlchemy 2（非同期）、Alembic。パッケージは uv
+- データベース：PostgreSQL 18（手元は docker compose の db、本番は RDS）
+- LLM：Claude の API（anthropic）。テストは pytest（backend）と Vitest（frontend）
+- 本番：AWS（ALB → ECS のタスクの web（nginx）と api → RDS）。構成は infra/ の Terraform（運営が用意。Section 15.4 で動かすだけ）
+
+## 作業の決まり
+- 実装の前にテストを書き、失敗するのを見てから作る。テストのファイルは、頼まれない限り変えない
+- 1つの機能に1つのブランチ（例 feature/tasks-carryover）。main に直接 push しない。変更は小さく分けてコミットする
+- 自分の機能のファイルだけを直す。共通のファイルを変えるときは、先にチームに伝える（docs/team.md）
+- 秘密の値は backend/.env に書き、コード、コミット、チャットに入れない。backend/.env は読まない（名前は .env.example を見る）
+- 設計書は docs/ に置く
+
+## 守ってほしい条件（依頼主）
+- ログインした人だけが、自分が参加する会議シリーズの議事録とタスクを見て、操作できる
+- AI の抽出結果は、人が画面で確かめて直してから確定する（確定したあとは直せない）
+- 文字起こしは、貼り付けて取り込む
+
+## コマンド
+- 準備：`cd backend && uv sync && cp .env.example .env`（値を入れる）、`cd frontend && npm install`
+- DB：`docker compose up -d db` → `cd backend && uv run alembic upgrade head` → 初期データ `uv run python -m scripts.seed`（samples/ の名簿と会議シリーズ一覧から、8名と3シリーズと参加者を入れる。パスワードは .env の SEED_PASSWORD）
+- API：`cd backend && uv run uvicorn app.main:app --reload`（http://localhost:8000/docs）。画面：`cd frontend && npm run dev`（http://localhost:5173）
+- 全部をコンテナで：`docker compose up --build`（http://localhost:8080）
+- DB の中身：`docker compose exec db psql -U postgres -d training_db -c "SELECT id, name FROM users;"`
+- API の約束：`cd backend && uv run python scripts/export_openapi.py` → `cd frontend && npm run gen:api`
+- テスト：`cd backend && uv run pytest`（先に DB を起動。1ファイルなら `uv run pytest tests/unit/test_dates.py`）、`cd frontend && npm test`
+- Lint：`cd backend && uv run ruff check && uv run ruff format`、`cd frontend && npm run lint && npm run typecheck && npm run format`
+- マイグレーション：`cd backend && uv run alembic revision --autogenerate -m "..."` → 中身を読んで直す → `uv run alembic upgrade head`
+- AWS（Section 15.4。代表の1人）：`cd infra && terraform apply`、`./scripts/deploy.sh`、`./scripts/deploy.sh seed`、片付けは `terraform -chdir=infra destroy`
+
+## フォルダ
+- backend/app/main.py：API の入口と、例外ハンドラ（エラーを {"error": {...}} の形にする）
+- backend/app/core/：設定（config.py）、DB の接続（db.py）、パスワードと JWT（security.py）、AppError（errors.py）
+- backend/app/api/deps.py：endpoints が受け取るもの（get_db、get_current_user。SessionDep、CurrentUserDep）
+- backend/app/api/v1/：endpoints/（入口。1つの機能に1ファイル）、schemas/（入出力の型）、router.py（endpoints をつなぐ）
+- backend/app/services/（判断と手順）、app/repositories/（DB の読み書き）、app/models/（テーブル）、app/llm/（Claude の API）
+- backend/prompts/：AI への指示。backend/alembic/versions/：マイグレーション。backend/scripts/：seed.py、export_openapi.py。backend/openapi.json：API の約束
+- backend/tests/：unit/、integration/、fixtures/（保存した LLM の結果）。conftest.py に client、db_session、make_user、login_as
+- frontend/src/：pages/（画面。1人1ファイル）、components/AppLayout.tsx（共通の枠）、routes.tsx（URL と画面）、shared/api/mutator.ts（API を呼ぶ入口 customFetch）、services/api/generated.ts（orval が作る）、shared/theme/（色と文字）、lib/queryClient.ts
+- infra/：AWS の Terraform。scripts/deploy.sh：AWS で動かす。compose.yaml：手元のコンテナ
+- docs/：rfp.md（依頼書）、team.md（担当表と決まり）、ほかの設計書。samples/：お題のサンプルデータ（代表が解凍してコミットする）
+
+## 決まった名前（教材と合わせてある。変えない）
+- 最初からある表（マイグレーション `0f6b2a1c8e35_create_roster_tables.py`。scripts/seed.py と get_current_user が使う）
+  - users(id, name, email UNIQUE, password_hash, role)、user_aliases(id, user_id, alias。UNIQUE(user_id, alias))
+  - meeting_series(id, name UNIQUE, cadence)、series_members(series_id, user_id。主キーは2つの組)
+- Section 5.4 でチームが足す表：meetings、meeting_attendees、items、tasks。インデックスは tasks(assignee_id, status) と tasks(series_id, status) だけ
+- 初期データの id：users は 田中 大輔 1、佐藤 健太 2、佐藤 めぐみ 3、鈴木 一郎 4、山本 直樹 5、高橋 彩 6、伊藤 翔太 7、中村 由紀 8。meeting_series は プロダクト定例 1、全体会 2、通知告知打ち合わせ 3
+- 画面の URL：/login、/tasks（ログインした直後）、/meetings/new（取り込み。保存したら /meetings/{id} へ移る）、/meetings/{id}（確認と修正。「抽出する」ボタンもこの画面）
+- API（/api/v1）：GET /health、GET /users/me（ここまでが最初からある）、POST /auth/login、POST /auth/refresh、POST /auth/logout、GET /users、GET /series、GET /series/{series_id}/meetings、POST /meetings、GET /meetings/{meeting_id}、POST /meetings/{meeting_id}/extract、PATCH と DELETE /meetings/{meeting_id}/items/{item_id}、POST /meetings/{meeting_id}/confirm、GET /tasks、PATCH /tasks/{task_id}
+- エラーの code：VALIDATION_ERROR（422）、NOT_AUTHENTICATED（401）、MEETING_NOT_FOUND、SERIES_NOT_FOUND（404）、MEETING_EXISTS、MEETING_CONFIRMED（409）、LLM_UNAVAILABLE（503）、NOT_IMPLEMENTED（501。作る前の仮）、INTERNAL_ERROR（500）
+- 関数：get_db、get_current_user（app/api/deps.py）、AppError（app/core/errors.py）、hash_password、verify_password、create_access_token、decode_token（app/core/security.py）、require_series_member(db, user_id, series_id)（app/services/access.py）、resolve_due(due_said, held_on)（app/services/dates.py）、extract_items(transcript, roster, attendees, held_on)（app/llm/client.py）、ExtractService.run(meeting_id, user)、MeetingService.confirm(meeting_id, user)、TaskService(db).list(user, filters)、TaskService(db).set_status(...)
+- スキーマ：ErrorResponse、ConfirmResult、UserMe。AI の抽出の形（app/llm/schemas.py）：ExtractedItem(kind: decision／todo／open、text、assignee_id、due_said、quote)、Extraction(items)
+- resolve_due の規則：基準日は会議の日。「明日」＝翌日、「今週中」＝その週の金曜、「来週の金曜」＝次の週の金曜、「月末」＝その月の最後の日。決まらない言い方は None
+- タスク一覧の並び：期限の早い順、期限なしは最後、同じなら id の順
+
+## コードの決まり
+- API はすべて /api/v1/ で始める。endpoints（入口）→ services（判断）→ repositories（DB）の3層に分け、endpoints に SQL や判断を書かない
+- 入出力の型は app/api/v1/schemas/ の Pydantic v2 で書く。エンドポイントの関数の名前は、アプリ全体で重ならない名前にする（画面側のフックの名前になる）
+- エラーは `raise AppError(404, "MEETING_NOT_FOUND", "会議が見つかりません")` のように返す。message は画面にそのまま出せる日本語
+- 参加者でない会議、シリーズ、タスクには 404 を返す（403 だと「ある」ことが分かってしまう）。確かめるのは require_series_member の1か所
+- SQL は SQLAlchemy 2 の select() で書き、値はパラメータで渡す。文字列をつなげて SQL を作らない
+- 日付は DATE、時刻は TIMESTAMPTZ（UTC で保存し、画面で日本時間に直す）
+- 確定（confirm）のように、まとめて書き込むものは1つのトランザクションにする
+- LLM を呼ぶのは app/llm/client.py だけ。モデル名は MODEL の1か所。1回の抽出につき1回だけ呼ぶ。期限の日付は LLM に決めさせず、resolve_due で計算する
+- テストと CI では本物の LLM を呼ばない（モックか、tests/fixtures/ に保存した JSON）。API のテストでは、make_user と login_as でログインした人を決める
+- 画面から API を呼ぶときは、src/services/api/generated.ts のフック（useGetMe など）を使う。fetch を直接書かない。generated.ts は手で直さない
+- 色や大きさは、src/shared/theme/tokens.ts の値を MUI のテーマから使う。画面のコードに直接書かない
+- 秘密の値に、VITE_ で始まる名前を使わない（ブラウザに届くコードに入る）
+
+## スキル（.claude/skills）
+- 工程ごとのスキル（日本語の入口）：requirements、mock、db-design、api-design、ai-design、tdd、review、deploy、architecture。`/名前` と打つか、依頼文の中で名前を挙げて使う
+- 工程ごとのスキルが中で呼ぶ土台のスキル（英語。元の版のまま取り込んだもの。Addy Osmani、Matt Pocock、FastAPI、Astral、AWS のもの）：grilling、spec-driven-development、planning-and-task-breakdown、prototype、frontend-ui-engineering、api-and-interface-design、fastapi、security-and-hardening、test-driven-development、debugging-and-error-recovery、code-review-and-quality、git-workflow-and-versioning、uv、aws-containers。中身は書き換えない。出どころとライセンスは THIRD_PARTY_NOTICES.md
+- 土台のスキルとこのファイルの決まりが食い違うときは、このファイルを優先する（例：fastapi のスキルがすすめる FastAPI Cloud と SQLModel は使わない。このプロジェクトは AWS と SQLAlchemy 2 + Alembic）
+- `/review` と打つと、このプロジェクトの review のスキルが動く。Claude Code に元からあるレビューは `/code-review`
+- スキルが作るのは下書きなので、読んで直してから採る
