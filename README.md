@@ -14,8 +14,8 @@
 
 | 場所 | 中身 |
 |---|---|
-| `docs/rfp.md` | お題（依頼書とヒアリングのメモ） |
-| `samples/` | お題の資料（チーム名簿、会議一覧、文字起こしの見本6件。すべて架空） |
+| `docs/rfp.md`、`docs/rfp.pdf` | お題（依頼主から届いた RFP。PDF は同じ内容） |
+| `samples/` | RFP の添付資料（チーム名簿、会議一覧、会議の文字起こし6件。すべて架空。文字起こしは、自動の文字起こしらしく、言いよどみや誤変換を含む） |
 | `backend/` | API（FastAPI）。`GET /api/health` だけがある。DB の設定とマイグレーション（Alembic）の準備も済んでいる |
 | `frontend/` | 画面（React + Vite + TypeScript）。API につながったかを表示する画面が1つだけある |
 | `compose.yaml` | 手元で使うデータベース（PostgreSQL） |
