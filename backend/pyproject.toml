@@ -1,25 +1,23 @@
 [project]
 name = "minutes-assistant-backend"
 version = "0.1.0"
-description = "議事録タスク抽出アシスタントの API（FastAPI）"
+description = "会議フォローアップシステムの API（FastAPI）"
 requires-python = ">=3.13"
 dependencies = [
     "alembic>=1.20.1",
     "anthropic>=2.8.0",
     "fastapi>=0.163.1",
+    "httpx>=0.28.1",
     "psycopg[binary]>=3.3.9",
-    "pwdlib[argon2]>=0.4.2",
     "pydantic-settings>=2.16.3",
     "pyjwt>=2.15.1",
-    "sqlalchemy[asyncio]>=2.1.8",
+    "sqlalchemy>=2.1.8",
     "uvicorn[standard]>=0.54.0",
 ]
 
 [dependency-groups]
 dev = [
-    "httpx>=0.28.1",
     "pytest>=9.2.0",
-    "pytest-asyncio>=1.5.0",
     "ruff>=0.17.5",
 ]
 
@@ -35,22 +33,10 @@ target-version = "py313"
 # E/W：書き方、F：使っていない import など、I：import の並び、UP：新しい書き方、B：間違いの元になりやすい書き方
 select = ["E", "W", "F", "I", "UP", "B"]
 # 行の長さは ruff format が整える。日本語の文字列とコメントは折り返さないので、E501 は外す
-ignore = ["E501"]
-
-[tool.ruff.lint.per-file-ignores]
 # FastAPI の Depends(...) は、引数の既定値に書く決まりなので B008 を外す
-"app/api/**" = ["B008"]
+ignore = ["E501", "B008"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # tests/ から app を import できるようにする
 pythonpath = ["."]
-addopts = "-ra --import-mode=importlib"
-asyncio_mode = "auto"
-# DB の接続を、テスト全体で1つのイベントループの中で使い回す
-asyncio_default_fixture_loop_scope = "session"
-asyncio_default_test_loop_scope = "session"
-filterwarnings = [
-    # エンドポイントの関数の名前が重なると、OpenAPI の operationId が重なる。警告ではなく失敗にする
-    "error:Duplicate Operation ID:UserWarning",
-]

@@ -1,49 +1,23 @@
-# 手元で、DB・API・画面をコンテナで動かす。秘密の値は backend/.env から読む
-#   docker compose up -d db       DB だけ動かす（ふだんの開発。API と画面は手元で動かす）
-#   docker compose up --build     全部を動かす（http://localhost:8080。本番の AWS と同じ形）
-#   docker compose down           止める（DB のデータは残る。消すときは down -v）
+# 手元で使うデータベース（PostgreSQL）だけを、コンテナで動かす。API と画面は、手元で直接動かす
+#   docker compose up -d     動かす
+#   docker compose down      止める（データは残る。データも消すときは docker compose down -v）
+# パスワードは手元専用の値（backend/.env.example の DATABASE_URL と同じ）。本番では使わない
 services:
   db:
     image: postgres:18-alpine
     environment:
-      POSTGRES_DB: training_db
+      POSTGRES_DB: minutes
       POSTGRES_USER: postgres
-    env_file: ./backend/.env # POSTGRES_PASSWORD を読む
+      POSTGRES_PASSWORD: postgres
     ports:
       - "127.0.0.1:5432:5432" # この PC からだけつなげる
     volumes:
-      - db-data:/var/lib/postgresql
+      - pgdata:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d training_db"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d minutes"]
       interval: 5s
       timeout: 3s
       retries: 10
 
-  api:
-    build: ./backend
-    env_file: ./backend/.env
-    environment:
-      # コンテナの中では、DB の住所は localhost ではなく db:5432。backend/.env で DB_PORT を変えていても、
-      # ここで上書きする（.env の値は、手元で uvicorn や pytest を動かすときのもの）
-      DB_HOST: db
-      DB_PORT: "5432"
-    # 起動のたびに、まだ流していないマイグレーションを流してから API を動かす（手元の compose だけ。
-    # 本番は scripts/deploy.sh が、一度きりのタスクで流す）
-    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
-    ports:
-      - "127.0.0.1:8000:8000"
-    depends_on:
-      db:
-        condition: service_healthy
-
-  web:
-    build: ./frontend
-    environment:
-      API_UPSTREAM: api:8000 # nginx が /api/ を回す先
-    ports:
-      - "127.0.0.1:8080:80"
-    depends_on:
-      - api
-
 volumes:
-  db-data:
+  pgdata:

@@ -1,0 +1,17 @@
+# イメージに入れないもの（秘密の値、手元で入れたライブラリ、ビルドに要らないファイル）
+.git
+.github
+.claude
+docs
+samples
+**/.env
+**/.env.*
+**/.venv
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+backend/static
+backend/tests
+frontend/tests

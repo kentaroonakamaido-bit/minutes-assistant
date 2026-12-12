@@ -7,8 +7,8 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 export default defineConfig([
-  // ビルドの結果と、orval が作るファイル（手で直さない）は見ない
-  globalIgnores(['dist', 'coverage', 'src/services/api/generated.ts']),
+  // ビルドの結果は見ない
+  globalIgnores(['dist']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

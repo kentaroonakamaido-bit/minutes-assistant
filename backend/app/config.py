@@ -1,0 +1,25 @@
+"""設定。手元では backend/.env から、本番（Cloud Run）では環境変数から読む。
+
+.env は git に入れない（.env.example をコピーして作る）。値をコードやチャットに書かない。
+使うときは `from app.config import settings` と書いて、`settings.database_url` のように読む。
+"""
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    # 環境変数の名前は大文字（DATABASE_URL）、ここでの名前は小文字（database_url）。同じものとして読まれる
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # DB の住所。何も書かなければ、手元の DB（compose.yaml の db）につなぐ
+    database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/minutes"
+
+    # ここから下は、使う機能を作るときに値を入れる（空のままでも起動する）
+    jwt_secret: str = ""
+    anthropic_api_key: str = ""
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = ""
+
+
+settings = Settings()
