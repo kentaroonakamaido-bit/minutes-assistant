@@ -21,5 +21,14 @@ class Settings(BaseSettings):
     google_client_secret: str = ""
     google_redirect_uri: str = ""
 
+    # 文字起こしから中身を取り出す方法
+    #   auto   ：API キーがあれば claude、無ければ rule（既定）
+    #   claude ：Claude の API を使う
+    #   rule   ：AI を使わず、決まった言い方を手がかりに取り出す（キーが無くても動く）
+    ai_provider: str = "auto"
+
+    # 使う Claude のモデル。長い文字起こしを1回読むだけなので、費用と速さの釣り合うものを既定にする
+    anthropic_model: str = "claude-sonnet-5-5"
+
 
 settings = Settings()

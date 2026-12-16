@@ -3,12 +3,35 @@
 手元：uv run uvicorn app.main:app --reload（http://localhost:8000/docs で API の一覧が見える）
 """
 
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
-app = FastAPI(title="会議フォローアップシステム")
+from app.api import router as api_router
+from app.db import SessionLocal
+from app.seed import seed_members
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """起動したときに、名簿（samples/チーム名簿.csv）を DB に入れる"""
+    try:
+        with SessionLocal() as db:
+            added = seed_members(db)
+        if added:
+            logger.info("名簿を %s 人ぶん入れました", added)
+    except Exception:  # DB がまだ無くても、アプリ自体は起動できるようにする
+        logger.warning("名簿を入れられませんでした（DB につながっているか確かめてください）")
+    yield
+
+
+app = FastAPI(title="会議フォローアップシステム", lifespan=lifespan)
 
 
 @app.get("/api/health")
@@ -18,6 +41,7 @@ def health() -> dict[str, str]:
 
 
 # ---- API は、ここより上に足す（下の「画面を返す」より先に書かないと、画面のほうが返ってしまう） ----
+app.include_router(api_router)
 
 
 # ---- 画面を返す ----
