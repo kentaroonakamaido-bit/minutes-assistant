@@ -30,5 +30,18 @@ class Settings(BaseSettings):
     # 使う Claude のモデル。長い文字起こしを1回読むだけなので、費用と速さの釣り合うものを既定にする
     anthropic_model: str = "claude-sonnet-5-5"
 
+    # ログインを許すメールアドレス（カンマ区切り）。初めての人が名簿の自分の行に結びつけられるのは、
+    # ここに書いた人だけ。空のときは、すでに名簿に結びついているアドレスの人しかログインできない
+    allowed_emails: str = ""
+
+    @property
+    def allowed_email_list(self) -> list[str]:
+        return [e.strip().lower() for e in self.allowed_emails.split(",") if e.strip()]
+
+    @property
+    def google_login_enabled(self) -> bool:
+        """Google の値がそろっているか。そろっていないときは、手元用のログインに切り替わる"""
+        return bool(self.google_client_id and self.google_client_secret and self.google_redirect_uri)
+
 
 settings = Settings()

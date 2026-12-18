@@ -46,6 +46,9 @@ class Member(Base):
     role: Mapped[str] = mapped_column(String(50), nullable=False, default="")
     # 会議での呼ばれ方を、読点で区切って並べたもの（例：佐藤さん、健太くん）。名寄せに使う
     aliases: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # Google ログインで使うメールアドレス。初めてログインしたときに、本人が自分の行に結びつける。
+    # 本番では、あらかじめ Google Workspace の名簿から入れておく想定
+    email: Mapped[str | None] = mapped_column(String(200), nullable=True, unique=True)
 
     meetings: Mapped[list[Meeting]] = relationship(
         secondary=meeting_members, back_populates="members", viewonly=True

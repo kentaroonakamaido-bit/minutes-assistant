@@ -5,14 +5,13 @@ import type { MeetingDetail, Member, Sample } from './types'
 import { todayIso } from './format'
 
 type Props = {
-  viewerId: number
   members: Member[]
   /** 取り込みが終わったら、できた会議をレビュー画面に渡す */
   onCreated: (meeting: MeetingDetail) => void
 }
 
 /** 文字起こしを取り込む画面（RFP の M-1） */
-export default function ImportView({ viewerId, members, onCreated }: Props) {
+export default function ImportView({ members, onCreated }: Props) {
   const [samples, setSamples] = useState<Sample[]>([])
   const [title, setTitle] = useState('')
   const [heldOn, setHeldOn] = useState(todayIso())
@@ -53,7 +52,7 @@ export default function ImportView({ viewerId, members, onCreated }: Props) {
     }
     setBusy(true)
     try {
-      const meeting = await api.createMeeting(viewerId, {
+      const meeting = await api.createMeeting({
         title: title.trim(),
         held_on: heldOn,
         transcript,

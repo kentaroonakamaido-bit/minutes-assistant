@@ -1,21 +1,21 @@
 """API の中身（/api/... で始まるもの）。
 
 見える範囲について：
-    どの API も、ヘッダー `X-Member-Id`（いまだれとして見ているか）を見ます。
+    どの API も、ログインしている人（app/auth.py の current_member）を見ます。
     その人が参加者に入っていない会議とタスクは、一覧に出ないだけでなく、
-    id を直に指定しても 404 を返します（RFP の M-4「参加していない会議は見えない」の土台）。
-    2〜3週目に Google ログインを入れるときは、このヘッダーを、ログインした人に差し替えます。
+    id を直に指定しても 404 を返します（RFP の M-4「参加していない会議は見えない」）。
 """
 
 from __future__ import annotations
 
 import datetime as dt
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import ai, samples
+from app.auth import current_member
 from app.db import get_db
 from app.matching import MemberLike, resolve_assignee, resolve_due
 from app.models import Decision, Meeting, Member, Task, meeting_members
@@ -34,25 +34,6 @@ from app.schemas import (
 router = APIRouter(prefix="/api")
 
 
-# ---- いまだれとして見ているか ----
-
-
-def current_member(
-    db: Session = Depends(get_db),
-    x_member_id: int | None = Header(default=None, alias="X-Member-Id"),
-) -> Member:
-    """ヘッダーの X-Member-Id から、見ている人を決める。
-
-    いまは画面で選んだ人をそのまま使います。Google ログインを入れたら、ここだけを差し替えます。
-    """
-    if x_member_id is None:
-        raise HTTPException(status_code=401, detail="だれとして見るかが決まっていません")
-    member = db.get(Member, x_member_id)
-    if member is None:
-        raise HTTPException(status_code=401, detail="その人は名簿にいません")
-    return member
-
-
 def _visible_meeting(db: Session, meeting_id: int, viewer: Member) -> Meeting:
     """見ている人が参加している会議だけを返す。参加していなければ 404"""
     meeting = db.get(Meeting, meeting_id)
@@ -66,8 +47,10 @@ def _visible_meeting(db: Session, meeting_id: int, viewer: Member) -> Meeting:
 
 
 @router.get("/members", response_model=list[MemberResponse])
-def list_members(db: Session = Depends(get_db)) -> list[Member]:
-    """名簿の全員。画面の「だれとして見るか」で使う"""
+def list_members(
+    db: Session = Depends(get_db), viewer: Member = Depends(current_member)
+) -> list[Member]:
+    """名簿の全員。担当者を選ぶときや、参加者を選ぶときに使う"""
     return list(db.scalars(select(Member).order_by(Member.id)))
 
 
@@ -75,7 +58,7 @@ def list_members(db: Session = Depends(get_db)) -> list[Member]:
 
 
 @router.get("/samples", response_model=list[SampleResponse])
-def list_samples() -> list[SampleResponse]:
+def list_samples(viewer: Member = Depends(current_member)) -> list[SampleResponse]:
     """見本の文字起こしの一覧（中身は入れない）"""
     return [
         SampleResponse(
@@ -86,7 +69,7 @@ def list_samples() -> list[SampleResponse]:
 
 
 @router.get("/samples/{name}", response_model=SampleResponse)
-def get_sample(name: str) -> SampleResponse:
+def get_sample(name: str, viewer: Member = Depends(current_member)) -> SampleResponse:
     """見本の文字起こしを1件、中身ごと返す"""
     found = samples.read_transcript(name)
     if found is None:

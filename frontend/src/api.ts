@@ -1,61 +1,77 @@
 // API を呼ぶところ。
-// どの呼び出しにも X-Member-Id（いまだれとして見ているか）を付けます。
-// Google ログインを入れたら、このヘッダーをやめて、Cookie に入った合言葉（JWT）に差し替えます。
+// ログインの印は httpOnly の Cookie に入っていて、同じサイト宛ての fetch には自動で付きます。
+// JavaScript から合言葉を読むことはできません（盗まれないようにするため）。
 
-import type { MeetingDetail, MeetingSummary, Member, Sample, Stats, Task } from './types'
+import type { Me, MeetingDetail, MeetingSummary, Member, Sample, Stats, Task } from './types'
 
-/** API が返したエラーの中身（detail）を、そのまま画面に出すための入れもの */
-export class ApiError extends Error {}
+/** API が返したエラー。status で「ログインしていない（401）」などを見分ける */
+export class ApiError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
 
-async function request<T>(path: string, memberId: number | null, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
   headers.set('Content-Type', 'application/json')
-  if (memberId !== null) headers.set('X-Member-Id', String(memberId))
 
   const res = await fetch(`/api${path}`, { ...init, headers })
   if (res.status === 204) return undefined as T
   const text = await res.text()
   const body = text ? JSON.parse(text) : null
   if (!res.ok) {
-    throw new ApiError(body?.detail ? String(body.detail) : `エラーが起きました（${res.status}）`)
+    const detail = body?.detail ? String(body.detail) : `エラーが起きました（${res.status}）`
+    throw new ApiError(detail, res.status)
   }
   return body as T
 }
 
 export const api = {
-  members: () => request<Member[]>('/members', null),
-
-  samples: () => request<Sample[]>('/samples', null),
-  sample: (name: string) => request<Sample>(`/samples/${encodeURIComponent(name)}`, null),
-
-  meetings: (memberId: number) => request<MeetingSummary[]>('/meetings', memberId),
-  meeting: (memberId: number, id: number) => request<MeetingDetail>(`/meetings/${id}`, memberId),
-
-  createMeeting: (
-    memberId: number,
-    payload: { title: string; held_on: string; transcript: string; member_ids: number[] },
-  ) =>
-    request<MeetingDetail>('/meetings', memberId, {
+  // ---- ログイン ----
+  authConfig: () => request<{ google_login_enabled: boolean }>('/auth/config'),
+  me: () => request<Me>('/auth/me'),
+  devMembers: () => request<Member[]>('/auth/dev-members'),
+  devLogin: (memberId: number) =>
+    request<Me>('/auth/dev-login', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ member_id: memberId }),
     }),
+  bind: (memberId: number) =>
+    request<Me>('/auth/bind', { method: 'POST', body: JSON.stringify({ member_id: memberId }) }),
+  logout: () => request<void>('/auth/logout', { method: 'POST' }),
 
-  confirmMeeting: (memberId: number, id: number) =>
-    request<MeetingDetail>(`/meetings/${id}/confirm`, memberId, { method: 'POST' }),
+  // ---- 中身 ----
+  members: () => request<Member[]>('/members'),
 
-  deleteMeeting: (memberId: number, id: number) =>
-    request<void>(`/meetings/${id}`, memberId, { method: 'DELETE' }),
+  samples: () => request<Sample[]>('/samples'),
+  sample: (name: string) => request<Sample>(`/samples/${encodeURIComponent(name)}`),
 
-  tasks: (memberId: number, params: { onlyMine?: boolean; done?: boolean } = {}) => {
+  meetings: () => request<MeetingSummary[]>('/meetings'),
+  meeting: (id: number) => request<MeetingDetail>(`/meetings/${id}`),
+
+  createMeeting: (payload: {
+    title: string
+    held_on: string
+    transcript: string
+    member_ids: number[]
+  }) => request<MeetingDetail>('/meetings', { method: 'POST', body: JSON.stringify(payload) }),
+
+  confirmMeeting: (id: number) =>
+    request<MeetingDetail>(`/meetings/${id}/confirm`, { method: 'POST' }),
+
+  deleteMeeting: (id: number) => request<void>(`/meetings/${id}`, { method: 'DELETE' }),
+
+  tasks: (params: { onlyMine?: boolean; done?: boolean } = {}) => {
     const query = new URLSearchParams()
     if (params.onlyMine) query.set('only_mine', 'true')
     if (params.done !== undefined) query.set('done', String(params.done))
     const suffix = query.toString() ? `?${query}` : ''
-    return request<Task[]>(`/tasks${suffix}`, memberId)
+    return request<Task[]>(`/tasks${suffix}`)
   },
 
   updateTask: (
-    memberId: number,
     id: number,
     payload: {
       title?: string
@@ -65,14 +81,9 @@ export const api = {
       clear_assignee?: boolean
       clear_due?: boolean
     },
-  ) =>
-    request<Task>(`/tasks/${id}`, memberId, {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
-    }),
+  ) => request<Task>(`/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
 
-  deleteTask: (memberId: number, id: number) =>
-    request<void>(`/tasks/${id}`, memberId, { method: 'DELETE' }),
+  deleteTask: (id: number) => request<void>(`/tasks/${id}`, { method: 'DELETE' }),
 
-  stats: (memberId: number) => request<Stats>('/stats', memberId),
+  stats: () => request<Stats>('/stats'),
 }

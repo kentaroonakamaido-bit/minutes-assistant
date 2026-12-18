@@ -6,6 +6,16 @@ export type Member = {
   role: string
 }
 
+/** いまログインしている人。member が空なら、名簿のだれかに結びつける操作が要る */
+export type Me = {
+  member: Member | null
+  email: string
+  /** google：Google ログイン / dev：手元用のログイン */
+  auth_mode: string
+  /** member が空のときに選べる、まだだれにも結びついていない名簿の人 */
+  candidates: Member[]
+}
+
 export type Task = {
   id: number
   meeting_id: number

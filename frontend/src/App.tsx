@@ -1,82 +1,112 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { ApiError, api } from './api'
+import BindView from './BindView'
 import ImportView from './ImportView'
+import LoginView from './LoginView'
 import MeetingsView from './MeetingsView'
 import ReviewView from './ReviewView'
 import TasksView from './TasksView'
-import type { MeetingDetail, MeetingSummary, Member, Stats } from './types'
+import type { Me, MeetingDetail, MeetingSummary, Member, Stats } from './types'
 
 type View = 'meetings' | 'import' | 'tasks' | 'review'
 
-// 「だれとして見るか」を、ブラウザに覚えておくための名前
-const VIEWER_KEY = 'minutes-assistant:viewer'
-
 export default function App() {
+  const [me, setMe] = useState<Me | null>(null)
+  // ログインしているかを確かめ終わったか
+  const [checked, setChecked] = useState(false)
+
   const [members, setMembers] = useState<Member[]>([])
-  const [viewerId, setViewerId] = useState<number | null>(null)
   const [view, setView] = useState<View>('meetings')
   const [meetings, setMeetings] = useState<MeetingSummary[]>([])
   const [stats, setStats] = useState<Stats | null>(null)
   const [current, setCurrent] = useState<MeetingDetail | null>(null)
   const [error, setError] = useState('')
-  const [ready, setReady] = useState(false)
 
-  // 最初に名簿を読んで、見る人を決める（前に選んだ人がいれば、その人）
+  // 画面を開いたときに、ログインしているかを確かめる
   useEffect(() => {
-    api
-      .members()
-      .then((list) => {
-        setMembers(list)
-        const saved = Number(localStorage.getItem(VIEWER_KEY))
-        const found = list.find((m) => m.id === saved)
-        setViewerId(found ? found.id : (list[0]?.id ?? null))
-      })
-      .catch(() => setError('API につながりません（backend で uvicorn が動いているか確かめてください）'))
-      .finally(() => setReady(true))
+    let alive = true
+    void (async () => {
+      try {
+        const found = await api.me()
+        if (alive) setMe(found)
+      } catch {
+        if (alive) setMe(null)
+      } finally {
+        if (alive) setChecked(true)
+      }
+    })()
+    return () => {
+      alive = false
+    }
   }, [])
 
   // この数を1つ増やすと、下の useEffect がもう一度走って、一覧と数字を読み直す
   const [version, setVersion] = useState(0)
   const reload = useCallback(() => setVersion((v) => v + 1), [])
 
+  const signedIn = me?.member != null
+
   useEffect(() => {
-    if (viewerId === null) return
+    if (!signedIn) return
     let alive = true
     void (async () => {
       try {
-        const [list, numbers] = await Promise.all([api.meetings(viewerId), api.stats(viewerId)])
+        const [list, numbers, roster] = await Promise.all([
+          api.meetings(),
+          api.stats(),
+          api.members(),
+        ])
         if (!alive) return
         setMeetings(list)
         setStats(numbers)
+        setMembers(roster)
         setError('')
       } catch (e) {
-        if (alive) setError(e instanceof ApiError ? e.message : '読み込めませんでした')
+        if (!alive) return
+        // ログインが切れていたら、ログインの画面に戻す
+        if (e instanceof ApiError && e.status === 401) setMe(null)
+        else setError(e instanceof ApiError ? e.message : '読み込めませんでした')
       }
     })()
     return () => {
       alive = false
     }
-  }, [viewerId, version])
+  }, [signedIn, version])
 
-  function changeViewer(id: number) {
-    setViewerId(id)
-    localStorage.setItem(VIEWER_KEY, String(id))
+  async function logout() {
+    await api.logout().catch(() => undefined)
+    setMe(null)
     setCurrent(null)
     setView('meetings')
   }
 
   async function openMeeting(id: number) {
-    if (viewerId === null) return
     try {
-      setCurrent(await api.meeting(viewerId, id))
+      setCurrent(await api.meeting(id))
       setView('review')
     } catch (e) {
       setError(e instanceof ApiError ? e.message : '会議を開けませんでした')
     }
   }
 
-  const viewer = members.find((m) => m.id === viewerId) ?? null
+  if (!checked) {
+    return (
+      <main>
+        <p className="muted">読み込んでいます…</p>
+      </main>
+    )
+  }
+
+  if (me === null) {
+    return <LoginView onLoggedIn={setMe} />
+  }
+
+  if (me.member === null) {
+    return <BindView me={me} onBound={setMe} onLogout={logout} />
+  }
+
+  const viewer = me.member
 
   return (
     <>
@@ -115,20 +145,13 @@ export default function App() {
           </nav>
 
           <div className="viewer">
-            <label htmlFor="viewer" style={{ margin: 0 }}>
-              だれとして見るか
-            </label>
-            <select
-              id="viewer"
-              value={viewerId ?? ''}
-              onChange={(e) => changeViewer(Number(e.target.value))}
-            >
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}（{m.role}）
-                </option>
-              ))}
-            </select>
+            <span>
+              {viewer.name}
+              {me.auth_mode === 'dev' && <span className="badge warn">手元用ログイン</span>}
+            </span>
+            <button className="link" onClick={logout}>
+              ログアウト
+            </button>
           </div>
         </div>
       </header>
@@ -137,56 +160,41 @@ export default function App() {
         {error && <div className="notice error">{error}</div>}
 
         {view === 'meetings' && (
-          <div className="notice info">
-            いまは <strong>{viewer ? viewer.name : '—'}</strong> として見ています。
-            この人が参加した会議だけが並びます（Google ログインを入れるまでの、仮のしくみです）。
-          </div>
+          <MeetingsView
+            meetings={meetings}
+            stats={stats}
+            onOpen={openMeeting}
+            onImport={() => setView('import')}
+          />
         )}
 
-        {!ready && <p className="muted">読み込んでいます…</p>}
-
-        {ready && viewerId !== null && (
-          <>
-            {view === 'meetings' && (
-              <MeetingsView
-                meetings={meetings}
-                stats={stats}
-                onOpen={openMeeting}
-                onImport={() => setView('import')}
-              />
-            )}
-
-            {view === 'import' && (
-              <ImportView
-                viewerId={viewerId}
-                members={members}
-                onCreated={(meeting) => {
-                  setCurrent(meeting)
-                  setView('review')
-                  reload()
-                }}
-              />
-            )}
-
-            {view === 'review' && current && (
-              <ReviewView
-                viewerId={viewerId}
-                meeting={current}
-                members={members}
-                onChanged={(meeting) => {
-                  setCurrent(meeting)
-                  reload()
-                }}
-                onBack={() => {
-                  setCurrent(null)
-                  setView('meetings')
-                }}
-              />
-            )}
-
-            {view === 'tasks' && <TasksView viewerId={viewerId} onChanged={reload} />}
-          </>
+        {view === 'import' && (
+          <ImportView
+            members={members}
+            onCreated={(meeting) => {
+              setCurrent(meeting)
+              setView('review')
+              reload()
+            }}
+          />
         )}
+
+        {view === 'review' && current && (
+          <ReviewView
+            meeting={current}
+            members={members}
+            onChanged={(meeting) => {
+              setCurrent(meeting)
+              reload()
+            }}
+            onBack={() => {
+              setCurrent(null)
+              setView('meetings')
+            }}
+          />
+        )}
+
+        {view === 'tasks' && <TasksView onChanged={reload} />}
       </main>
     </>
   )

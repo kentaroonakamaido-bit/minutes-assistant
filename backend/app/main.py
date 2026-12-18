@@ -12,6 +12,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
 from app.api import router as api_router
+from app.auth import router as auth_router
 from app.db import SessionLocal
 from app.seed import seed_members
 
@@ -41,6 +42,7 @@ def health() -> dict[str, str]:
 
 
 # ---- API は、ここより上に足す（下の「画面を返す」より先に書かないと、画面のほうが返ってしまう） ----
+app.include_router(auth_router)
 app.include_router(api_router)
 
 

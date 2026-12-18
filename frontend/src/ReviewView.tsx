@@ -5,7 +5,6 @@ import { formatDate } from './format'
 import type { MeetingDetail, Member, Task } from './types'
 
 type Props = {
-  viewerId: number
   meeting: MeetingDetail
   members: Member[]
   onChanged: (meeting: MeetingDetail) => void
@@ -16,7 +15,7 @@ type Props = {
  * AI が取り出したものを、人が確かめて直す画面（RFP の M-3）。
  * 「要確認」が1件でも残っていると確定できません。
  */
-export default function ReviewView({ viewerId, meeting, members, onChanged, onBack }: Props) {
+export default function ReviewView({ meeting, members, onChanged, onBack }: Props) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -26,13 +25,13 @@ export default function ReviewView({ viewerId, meeting, members, onChanged, onBa
   const selectable = members.filter((m) => meeting.members.some((p) => p.id === m.id))
 
   async function reload() {
-    onChanged(await api.meeting(viewerId, meeting.id))
+    onChanged(await api.meeting(meeting.id))
   }
 
-  async function patchTask(id: number, payload: Parameters<typeof api.updateTask>[2]) {
+  async function patchTask(id: number, payload: Parameters<typeof api.updateTask>[1]) {
     setError('')
     try {
-      await api.updateTask(viewerId, id, payload)
+      await api.updateTask(id, payload)
       await reload()
     } catch (e) {
       setError(e instanceof ApiError ? e.message : '直せませんでした')
@@ -42,7 +41,7 @@ export default function ReviewView({ viewerId, meeting, members, onChanged, onBa
   async function removeTask(id: number) {
     setError('')
     try {
-      await api.deleteTask(viewerId, id)
+      await api.deleteTask(id)
       await reload()
     } catch (e) {
       setError(e instanceof ApiError ? e.message : '消せませんでした')
@@ -53,7 +52,7 @@ export default function ReviewView({ viewerId, meeting, members, onChanged, onBa
     setError('')
     setBusy(true)
     try {
-      onChanged(await api.confirmMeeting(viewerId, meeting.id))
+      onChanged(await api.confirmMeeting(meeting.id))
     } catch (e) {
       setError(e instanceof ApiError ? e.message : '確定できませんでした')
     } finally {
@@ -153,7 +152,7 @@ type TaskProps = {
   task: Task
   members: Member[]
   readOnly: boolean
-  onPatch: (payload: Parameters<typeof api.updateTask>[2]) => void
+  onPatch: (payload: Parameters<typeof api.updateTask>[1]) => void
   onRemove: () => void
 }
 

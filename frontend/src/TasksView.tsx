@@ -5,13 +5,12 @@ import { formatDate, isOverdue } from './format'
 import type { Task } from './types'
 
 type Props = {
-  viewerId: number
   /** 完了・未完了を切り替えたときに、上の数字も作り直してもらう */
   onChanged: () => void
 }
 
 /** 確定したやることの一覧（RFP の M-3 の後半） */
-export default function TasksView({ viewerId, onChanged }: Props) {
+export default function TasksView({ onChanged }: Props) {
   const [tasks, setTasks] = useState<Task[]>([])
   const [onlyMine, setOnlyMine] = useState(false)
   const [hideDone, setHideDone] = useState(true)
@@ -25,7 +24,7 @@ export default function TasksView({ viewerId, onChanged }: Props) {
     let alive = true
     void (async () => {
       try {
-        const found = await api.tasks(viewerId, { onlyMine, done: hideDone ? false : undefined })
+        const found = await api.tasks({ onlyMine, done: hideDone ? false : undefined })
         if (!alive) return
         setTasks(found)
         setError('')
@@ -38,11 +37,11 @@ export default function TasksView({ viewerId, onChanged }: Props) {
     return () => {
       alive = false
     }
-  }, [viewerId, onlyMine, hideDone, version])
+  }, [onlyMine, hideDone, version])
 
   async function toggleDone(task: Task) {
     try {
-      await api.updateTask(viewerId, task.id, { done: !task.done })
+      await api.updateTask(task.id, { done: !task.done })
       setVersion((v) => v + 1)
       onChanged()
     } catch (e) {

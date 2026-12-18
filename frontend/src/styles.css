@@ -414,3 +414,43 @@ button.danger {
   white-space: pre-wrap;
   color: var(--muted);
 }
+
+/* ---- ログインの画面 ---- */
+
+.login {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.login-card {
+  max-width: 460px;
+  width: 100%;
+  margin: 0;
+}
+
+.login-title {
+  font-size: 20px;
+  margin: 0 0 12px;
+}
+
+.google-button {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 10px 20px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.google-button:hover {
+  background: #1d4ed8;
+}
+
+.viewer .badge {
+  margin-left: 6px;
+}

@@ -13,9 +13,21 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app import ai, api
+from app.config import settings
 from app.db import get_db
 from app.main import app
 from app.models import Base, Member
+
+
+@pytest.fixture(autouse=True)
+def test_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """テストのあいだは、設定を決まった値にする（手元の .env に左右されないように）"""
+    monkeypatch.setattr(settings, "jwt_secret", "test-secret-" + "0" * 32)
+    monkeypatch.setattr(settings, "google_client_id", "")
+    monkeypatch.setattr(settings, "google_client_secret", "")
+    monkeypatch.setattr(settings, "google_redirect_uri", "")
+    monkeypatch.setattr(settings, "allowed_emails", "")
+    monkeypatch.setattr(settings, "anthropic_api_key", "")
 
 
 @pytest.fixture
@@ -57,6 +69,17 @@ def client(db_session: Session) -> Iterator[TestClient]:
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def login(client: TestClient):
+    """その人としてログインする（手元用のログインを使う）。Cookie はクライアントが覚える"""
+
+    def _login(member: Member) -> None:
+        res = client.post("/api/auth/dev-login", json={"member_id": member.id})
+        assert res.status_code == 200, res.text
+
+    return _login
 
 
 @pytest.fixture
