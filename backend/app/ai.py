@@ -31,6 +31,7 @@ SYSTEM_PROMPT = """\
 - 雑談、あいさつ、音が聞こえないといったやりとりは、タスクにも決定事項にもしない
 - 会議の終わりに「おさらい」がある場合は、そこで挙がったものを必ず入れる
 - 同じ内容のタスクは1件にまとめる
+- 答えは必ず record_meeting_followup の道具で返す。文章だけで答えない
 """
 
 # Claude に、決まったかたちで答えさせるための道具（tool）の形
@@ -55,6 +56,7 @@ EXTRACTION_TOOL = {
                         "evidence": {"type": "string", "description": "根拠になった一文"},
                     },
                     "required": ["title", "assignee", "due", "evidence"],
+                    "additionalProperties": False,
                 },
             },
             "decisions": {
@@ -66,11 +68,15 @@ EXTRACTION_TOOL = {
                         "evidence": {"type": "string", "description": "根拠になった一文"},
                     },
                     "required": ["content", "evidence"],
+                    "additionalProperties": False,
                 },
             },
         },
         "required": ["summary", "tasks", "decisions"],
+        "additionalProperties": False,
     },
+    # strict：返ってくる中身が、上の形どおりだと保証してもらう
+    "strict": True,
 }
 
 
@@ -134,11 +140,16 @@ def extract_with_claude(transcript: str, participants: list[str]) -> Extraction:
     )
 
     message = client.messages.create(
-        model=settings.anthropic_model,
-        max_tokens=8000,
+        model=settings.model_name,
+        max_tokens=16000,
+        # effort：どれだけ丁寧に考えるか。このモデルの初期値は medium だが、
+        # 担当者や期限の読み取りを間違えたくないので high にしている
+        output_config={"effort": "high"},
         system=SYSTEM_PROMPT,
         tools=[EXTRACTION_TOOL],
-        tool_choice={"type": "tool", "name": EXTRACTION_TOOL["name"]},
+        # 道具を使うよう強制する書き方は、いまのモデルでは断られるため auto にして、
+        # 「必ず道具で返す」は指示文でお願いしている
+        tool_choice={"type": "auto"},
         messages=[{"role": "user", "content": user_text}],
     )
 
@@ -147,6 +158,12 @@ def extract_with_claude(transcript: str, participants: list[str]) -> Extraction:
         if getattr(block, "type", "") == "tool_use":
             payload = dict(block.input)
             break
+
+    if not payload:
+        raise RuntimeError(
+            "AI が決まったかたちで答えませんでした。もう一度試すか、"
+            "AI_PROVIDER=rule にして取り込んでください"
+        )
 
     return _from_payload(payload, "claude")
 

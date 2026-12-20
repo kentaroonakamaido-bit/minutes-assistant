@@ -6,6 +6,9 @@
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# 使う Claude のモデル。.env に何も書かないとき、空で書いたときは、これを使う
+DEFAULT_MODEL = "claude-opus-5-5"
+
 
 class Settings(BaseSettings):
     # 環境変数の名前は大文字（DATABASE_URL）、ここでの名前は小文字（database_url）。同じものとして読まれる
@@ -27,12 +30,21 @@ class Settings(BaseSettings):
     #   rule   ：AI を使わず、決まった言い方を手がかりに取り出す（キーが無くても動く）
     ai_provider: str = "auto"
 
-    # 使う Claude のモデル。長い文字起こしを1回読むだけなので、費用と速さの釣り合うものを既定にする
-    anthropic_model: str = "claude-sonnet-5-5"
+    # 使う Claude のモデル。.env で変えられる
+    anthropic_model: str = DEFAULT_MODEL
 
     # ログインを許すメールアドレス（カンマ区切り）。初めての人が名簿の自分の行に結びつけられるのは、
     # ここに書いた人だけ。空のときは、すでに名簿に結びついているアドレスの人しかログインできない
     allowed_emails: str = ""
+
+    @property
+    def model_name(self) -> str:
+        """実際に使うモデルの名前。
+
+        .env に「ANTHROPIC_MODEL=」と空で書かれていると、上の既定値ではなく
+        空文字が入ってしまうので、ここで既定のモデルに戻す。
+        """
+        return self.anthropic_model.strip() or DEFAULT_MODEL
 
     @property
     def allowed_email_list(self) -> list[str]:
